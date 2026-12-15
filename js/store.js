@@ -14,7 +14,7 @@ import * as idb from './idb.js';
 import { byDateDesc } from './calc.js';
 
 const TABLES = ['workouts', 'workout_sets', 'cardio_sessions', 'body_measurements',
-  'exercises', 'comments', 'programs', 'program_days', 'program_exercises'];
+  'exercises', 'comments', 'programs', 'program_days', 'program_exercises', 'machine_photos'];
 
 export const db = {
   me: null,
@@ -25,6 +25,7 @@ export const db = {
   lastSync: null,
   online: navigator.onLine,
   syncing: false,
+  photosReady: null, // false = la table des photos n'existe pas encore dans Supabase
 };
 TABLES.forEach((t) => { db[t] = []; });
 
@@ -186,11 +187,11 @@ function setOnline(v) {
 function setSyncing(v) { db.syncing = v; emit('status'); }
 
 // ---------- Rechargement complet depuis Supabase -----------------------
-async function fetchAll(table, filter) {
+async function fetchAll(table, filter, cols = '*') {
   const out = [];
   const size = 1000; // limite par requête chez Supabase
   for (let from = 0; ; from += size) {
-    const { data, error, status } = await filter(supa.from(table).select('*')).order('id').range(from, from + size - 1);
+    const { data, error, status } = await filter(supa.from(table).select(cols)).order('id').range(from, from + size - 1);
     if (error) { error.status = status; throw error; }
     out.push(...data);
     if (data.length < size) break;
@@ -240,6 +241,12 @@ export function refresh() {
         fetchAll('programs', (q) => q.in('owner_id', ids)),
         supa.from('notifications').select('*').eq('recipient_id', db.me).order('created_at', { ascending: false }).limit(50),
       ]);
+      // Photos des machines : sans l'image (chargée à la demande, voir machine-photo.js).
+      // Si la table n'existe pas encore (SQL pas collé), l'appli continue sans.
+      const linked = [db.me, ...db.links.map((l) => (l.coach_id === db.me ? l.athlete_id : l.coach_id))];
+      const photos = await fetchAll('machine_photos', (q) => q.in('user_id', linked), 'id,user_id,exercise_id,updated_at')
+        .then((rows) => { db.photosReady = true; return rows; })
+        .catch((e) => { if (isNetworkError({ status: e.status, error: e })) throw e; db.photosReady = false; return []; });
       const progIds = programs.map((p) => p.id);
       const days = progIds.length ? await fetchAll('program_days', (q) => q.in('program_id', progIds)) : [];
       const dayIds = days.map((d) => d.id);
@@ -247,7 +254,7 @@ export function refresh() {
 
       Object.assign(db, {
         workouts, workout_sets: sets, cardio_sessions: cardio, body_measurements: body,
-        exercises, comments, programs, program_days: days, program_exercises: items,
+        exercises, comments, programs, program_days: days, program_exercises: items, machine_photos: photos,
         notifications: notifs.data || db.notifications,
         lastSync: new Date().toISOString(),
       });

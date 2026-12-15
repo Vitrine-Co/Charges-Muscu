@@ -2,7 +2,7 @@
 // valeurs reprises de la dernière fois, minuteur de repos automatique.
 import { db, save, remove, setsOfWorkout, exerciseName, lastPerformance, cardioOf } from '../store.js';
 import { esc, openSheet, toast, confirmDialog, buzz } from '../ui.js';
-import { photosOf, thumb } from '../exo-img.js';
+import { photoStrip, thumb } from '../exo-img.js';
 import { uuid, e1rm, fmtNum, fmtDay, round, isoDate, toNum, toField } from '../calc.js';
 import { getSettings } from '../settings.js';
 import { startRest, primeAudio, stop as stopTimer } from '../timer.js';
@@ -111,10 +111,8 @@ export function renderSession(root, workoutId) {
       const d = drafts.get(exId) || { ...suggestion(w, exId, done, p), warm: false };
       drafts.set(exId, d);
       let best = prevBest.get(exId) || 0;
-      const ph = photosOf(exId);
       body = `
-        ${ph ? `<button class="ex-photos" data-photo="${exId}" aria-label="Voir les photos en grand">
-          <img src="${ph[0]}" alt="Position de départ"><img src="${ph[1]}" alt="Position d'arrivée"></button>` : ''}
+        ${photoStrip(exId, w.user_id)}
         ${last ? `<p class="last-time"><span>Dernière fois, ${fmtDay(last.workout.performed_on)}</span>
           ${last.sets.map((s) => `<b class="${s.is_warmup ? 'warm' : ''}">${fmtNum(s.weight_kg, 2)}×${s.reps}</b>`).join(' ')}</p>` : '<p class="last-time"><span>Première fois sur cet exercice</span></p>'}
         ${p?.notes ? `<p class="coach-note">📝 ${esc(p.notes)}</p>` : ''}
@@ -151,7 +149,7 @@ export function renderSession(root, workoutId) {
     }
     return `<section class="ex-card ${isOpen ? 'open' : ''} ${complete ? 'complete' : ''}" data-ex="${exId}">
       <button class="ex-head" aria-expanded="${isOpen}">
-        <span class="ex-pic">${thumb(exId)}<span class="ex-idx">${complete ? '✔' : idx + 1}</span></span>
+        <span class="ex-pic">${thumb(exId, w.user_id)}<span class="ex-idx">${complete ? '✔' : idx + 1}</span></span>
         <span class="ex-title">${esc(exerciseName(exId))}<small>${target}</small></span>
         <span class="ex-count">${workCount}${p ? '/' + p.target_sets : ''}</span>
       </button>

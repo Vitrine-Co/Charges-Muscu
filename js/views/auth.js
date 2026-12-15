@@ -11,7 +11,7 @@ const logo = () => `
       <svg viewBox="0 0 48 48"><rect x="4" y="18" width="6" height="12" rx="1.5"/><rect x="11" y="13" width="6" height="22" rx="1.5"/><rect x="18" y="22" width="12" height="4"/><rect x="31" y="13" width="6" height="22" rx="1.5"/><rect x="38" y="18" width="6" height="12" rx="1.5"/></svg>
     </div>
     <h1>${esc(APP_NAME)}</h1>
-    <p class="muted">Suivi muscu · athlète & coach</p>
+    <p class="muted">Ton carnet de muscu, partagé avec ton coach.</p>
   </div>`;
 
 export function renderAuth(root) {

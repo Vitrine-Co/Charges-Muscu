@@ -3,6 +3,7 @@ import { db, save, remove, programOf, workoutsOf, cardioOf, setsOfWorkout, exerc
   unreadCount, markNotificationsRead } from '../store.js';
 import { state } from '../state.js';
 import { esc, fmtDateLong, openSheet, toast, confirmDialog } from '../ui.js';
+import { thumb } from '../exo-img.js';
 import { isoDate, isoWeekday, WEEKDAYS, mondayOf, uuid, fmtNum, fmtShort, setVolume, parseDate, toNum, toField } from '../calc.js';
 import { createDefaultProgram } from './program.js';
 import { activeWorkoutId, setActiveWorkout } from './session.js';
@@ -46,7 +47,8 @@ export function renderToday(root) {
         <p class="eyebrow">Au programme aujourd'hui</p>
         <h2 class="hero-title">${esc(day.label)}</h2>
         ${day.items.length ? `<ol class="plan-list">${day.items.map((it) => `
-          <li><span>${esc(exerciseName(it.exercise_id))}</span><small>${fmtTarget(it)}</small></li>`).join('')}</ol>`
+          <li><button class="plan-pic" data-photo="${it.exercise_id}" aria-label="Photos : ${esc(exerciseName(it.exercise_id))}">${thumb(it.exercise_id)}</button>
+            <span>${esc(exerciseName(it.exercise_id))}<small>${fmtTarget(it)}</small></span></li>`).join('')}</ol>`
           : '<p class="muted">Aucun exercice prévu pour ce jour.</p>'}
         ${doneToday.length ? `<p class="ok-line">✔ Déjà une séance enregistrée aujourd'hui</p>` : ''}
         <button class="btn btn-primary btn-xl" data-start="${day.id}">Commencer la séance</button>
@@ -55,8 +57,8 @@ export function renderToday(root) {
     const next = prog.days.find((d) => d.weekday > wd) || prog.days[0];
     main = `<section class="card hero">
         <p class="eyebrow">Jour de repos</p>
-        <h2 class="hero-title">Récupère bien 😴</h2>
-        ${next ? `<p class="muted">Prochaine séance : <b>${WEEKDAYS[next.weekday]}</b> · ${esc(next.label)}</p>` : ''}
+        <h2 class="hero-title">Récupère bien</h2>
+        ${next ? `<p class="muted">Prochaine séance : <b>${WEEKDAYS[next.weekday]}</b>, ${esc(next.label)}</p>` : ''}
       </section>`;
   } else {
     main = `<section class="card hero">

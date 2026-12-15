@@ -5,10 +5,10 @@ import { esc, openSheet, toast, confirmDialog } from '../ui.js';
 import { e1rm, round, fmtNum, setVolume, isoDate, mondayOf, parseDate, fmtDay, computeRecords, uuid, toNum, toField } from '../calc.js';
 import { currentSubject, subjectChipsHtml, bindSubjectChips } from './people.js';
 
-// Couleurs des séries, validées (daltonisme + contraste) sur la surface sombre #16181c.
-// Une couleur suit TOUJOURS la même personne : moi = vert, l'autre = bleu.
-const SERIES = { me: '#7fa800', other: '#3b8ad6' };
-const INK = '#a3a9b5', GRID = '#2a2e35', SURFACE = '#16181c';
+// Couleurs des séries, validées (daltonisme + contraste) sur la surface sombre #1c2027.
+// Une couleur suit TOUJOURS la même personne : moi = jaune, l'autre = bleu.
+const SERIES = { me: '#f3c623', other: '#5aa2ea' };
+const INK = '#a7aebb', GRID = '#2c323b', SURFACE = '#1c2027';
 
 let charts = [];
 let compare = false;
@@ -21,8 +21,8 @@ function baseOptions({ legend = false, yTitle = '' } = {}) {
     responsive: true, maintainAspectRatio: false, animation: false,
     interaction: { mode: 'index', intersect: false },
     plugins: {
-      legend: { display: legend, labels: { color: '#f4f5f7', boxWidth: 14, boxHeight: 14, font: { weight: '600' } } },
-      tooltip: { backgroundColor: '#24272e', borderColor: '#3a3f48', borderWidth: 1, titleColor: '#f4f5f7', bodyColor: '#f4f5f7', padding: 10, displayColors: true },
+      legend: { display: legend, labels: { color: '#eef0f2', boxWidth: 14, boxHeight: 14, font: { weight: '600' } } },
+      tooltip: { backgroundColor: '#272c35', borderColor: '#333944', borderWidth: 1, titleColor: '#eef0f2', bodyColor: '#eef0f2', padding: 10, displayColors: true },
     },
     scales: {
       x: { ticks: { color: INK, maxRotation: 0, autoSkipPadding: 12 }, grid: { display: false }, border: { color: GRID } },
@@ -113,6 +113,7 @@ export function renderStats(root) {
   }
 
   const recRows = [...records.entries()]
+    .filter(([, r]) => r.best1rmSet && r.maxWeightSet) // exercices au poids du corps (0 kg) : pas de record de charge
     .sort((a, b) => b[1].best1rm - a[1].best1rm)
     .map(([exId, r]) => `<tr>
       <th scope="row">${esc(exerciseName(exId))}</th>

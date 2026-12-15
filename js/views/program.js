@@ -1,6 +1,7 @@
 // Éditeur de programme : utilisable par l'athlète ET par son coach.
 import { db, save, remove, programOf, exerciseName, nameOf } from '../store.js';
 import { esc, toast, confirmDialog } from '../ui.js';
+import { thumb } from '../exo-img.js';
 import { uuid, WEEKDAYS, toNum, toField } from '../calc.js';
 import { openExercisePicker } from '../picker.js';
 
@@ -80,7 +81,7 @@ export function renderProgram(root, ownerId) {
         </div>
         <ol class="prog-items">${d.items.sort((a, b) => a.position - b.position).map((it, i) => `
           <li class="prog-item" data-item="${it.id}">
-            <div class="row-between"><b>${esc(exerciseName(it.exercise_id))}</b>
+            <div class="prog-head"><button class="plan-pic" data-photo="${it.exercise_id}" aria-label="Photos : ${esc(exerciseName(it.exercise_id))}">${thumb(it.exercise_id)}</button><b>${esc(exerciseName(it.exercise_id))}</b>
               <span class="item-actions">
                 <button class="icon-btn sm" data-move="-1" ${i === 0 ? 'disabled' : ''} aria-label="Monter">↑</button>
                 <button class="icon-btn sm" data-move="1" ${i === d.items.length - 1 ? 'disabled' : ''} aria-label="Descendre">↓</button>

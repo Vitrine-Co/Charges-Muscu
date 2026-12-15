@@ -2,6 +2,7 @@
 import { db, save } from './store.js';
 import { esc, openSheet, toast } from './ui.js';
 import { uuid } from './calc.js';
+import { thumb } from './exo-img.js';
 
 export const MUSCLES = ['Pectoraux', 'Dos', 'Épaules', 'Biceps', 'Triceps', 'Avant-bras',
   'Quadriceps', 'Ischios', 'Fessiers', 'Mollets', 'Abdos', 'Autre'];
@@ -32,9 +33,9 @@ export function openExercisePicker({ onPick, title = 'Ajouter un exercice' }) {
       .filter((e) => (!muscle || e.muscle_group === muscle) && (!q || norm(e.name).includes(q)))
       .sort((a, b) => a.muscle_group.localeCompare(b.muscle_group) || a.name.localeCompare(b.name, 'fr'));
     list.innerHTML = items.length
-      ? items.map((e) => `<li><button class="picker-item" data-id="${e.id}">
+      ? items.map((e) => `<li><button class="picker-item" data-id="${e.id}">${thumb(e.id)}
           <span>${esc(e.name)}${e.owner_id ? ' <small class="tag">perso</small>' : ''}</span>
-          <small>${esc(e.muscle_group)} · ${esc(EQUIPMENT[e.equipment] || e.equipment)}</small></button></li>`).join('')
+          <small>${esc(e.muscle_group)}, ${esc((EQUIPMENT[e.equipment] || e.equipment).toLowerCase())}</small></button></li>`).join('')
       : `<li class="muted picker-empty">Aucun exercice trouvé.</li>`;
   };
   draw();

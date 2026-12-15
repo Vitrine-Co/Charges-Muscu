@@ -16,6 +16,9 @@ export function saveConfig(url, key) {
   localStorage.setItem('charge-config', JSON.stringify({ url: url.trim().replace(/\/+$/, ''), key: key.trim() }));
 }
 
+// Arrivée par le lien « mot de passe oublié » ? (à lire avant que Supabase nettoie l'adresse)
+export const recoveryInUrl = /type=recovery/.test(location.hash + location.search);
+
 export const supa = window.supabase.createClient(
   isConfigured ? SUPABASE_URL : 'https://exemple.supabase.co',
   isConfigured ? SUPABASE_ANON_KEY : 'cle-manquante',
@@ -41,6 +44,8 @@ export function frError(err) {
     [/rate limit|too many requests|security purposes/i, 'Trop de tentatives, réessaie dans une minute.'],
     [/failed to fetch|network|load failed/i, 'Pas de connexion Internet.'],
     [/jwt expired/i, 'Session expirée, reconnecte-toi.'],
+    [/should be different/i, "Le nouveau mot de passe doit être différent de l'ancien."],
+    [/reauthentication|reauthenticate/i, 'Par sécurité, déconnecte-toi puis reconnecte-toi avant de changer le mot de passe.'],
   ];
   for (const [re, fr] of map) if (re.test(msg)) return fr;
   return msg;

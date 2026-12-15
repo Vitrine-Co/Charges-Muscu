@@ -1,5 +1,5 @@
 // Point d'entrée : démarre l'appli, écoute la connexion, gère la navigation.
-import { supa, frError } from './supa.js';
+import { supa, frError, recoveryInUrl } from './supa.js';
 import { state, loadProfile, clearLocalUserData } from './state.js';
 import { db, initStore, clearStore, refresh, on, unreadCount, pendingCount } from './store.js';
 import { $, $$, toast } from './ui.js';
@@ -111,7 +111,8 @@ function updateStatus() {
 }
 
 // ---------- Connexion / déconnexion -------------------------------------
-let recovering = false;
+let recovering = recoveryInUrl; // vrai tant que l'écran « Nouveau mot de passe » doit rester affiché
+let recoveryShown = false;
 let unsubs = [];
 
 async function onSession(session) {
@@ -127,12 +128,14 @@ async function onSession(session) {
   if (recovering) return;
   try {
     await loadProfile();
+    if (recovering) return;
   } catch (err) {
     renderAuth(app);
     toast('Impossible de charger le profil : ' + frError(err), 'error');
     return;
   }
   const hadCache = await initStore(session.user.id);
+  if (recovering) return;
   unsubs.push(
     on('change', softRerender),
     on('status', updateStatus),
@@ -163,12 +166,22 @@ async function showSystemNotification(n) {
 // On ne fait pas d'appel Supabase directement dans ce callback (recommandation Supabase)
 supa.auth.onAuthStateChange((event, session) => {
   setTimeout(() => {
-    if (event === 'PASSWORD_RECOVERY') {
+    // Lien « mot de passe oublié » : on affiche l'écran du nouveau mot de passe, et rien d'autre
+    if (event === 'PASSWORD_RECOVERY' || (recovering && session && event !== 'SIGNED_OUT')) {
       recovering = true;
       state.session = session;
-      renderNewPassword(app, () => { recovering = false; onSession(session); });
+      if (!recoveryShown) {
+        recoveryShown = true;
+        renderNewPassword(app, async () => {
+          recovering = false;
+          history.replaceState(null, '', location.pathname + '#/today');
+          const { data } = await supa.auth.getSession();
+          onSession(data.session);
+        });
+      }
       return;
     }
+    if (recovering && event !== 'SIGNED_OUT') return;
     if (event === 'INITIAL_SESSION' || event === 'SIGNED_IN' || event === 'SIGNED_OUT') {
       if (event === 'SIGNED_IN' && state.profile && state.session?.user?.id === session?.user?.id) return;
       onSession(session);

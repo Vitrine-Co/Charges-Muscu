@@ -148,17 +148,26 @@ export function renderNewPassword(root, onDone) {
       ${logo()}
       <form id="pw-form" class="stack">
         <h2>Nouveau mot de passe</h2>
-        <label class="field">Mot de passe
+        <p class="muted">Choisis ton nouveau mot de passe.</p>
+        <label class="field">Nouveau mot de passe
           <input name="password" type="password" minlength="6" required autocomplete="new-password">
         </label>
+        <label class="field">Confirme-le
+          <input name="password2" type="password" minlength="6" required autocomplete="new-password">
+        </label>
+        <label class="check"><input type="checkbox" id="pw-show"> Afficher</label>
         <p class="form-error" id="pw-error" role="alert"></p>
         <button class="btn btn-primary btn-xl" type="submit">Enregistrer</button>
       </form>
     </main>`;
+  $('#pw-show', root).addEventListener('change', (e) =>
+    root.querySelectorAll('#pw-form input[name^=password]').forEach((i) => { i.type = e.target.checked ? 'text' : 'password'; }));
   $('#pw-form', root).addEventListener('submit', async (e) => {
     e.preventDefault();
-    const password = new FormData(e.currentTarget).get('password');
+    const fd = new FormData(e.currentTarget);
+    const password = fd.get('password');
     if (password.length < 6) { $('#pw-error', root).textContent = '6 caractères minimum.'; return; }
+    if (password !== fd.get('password2')) { $('#pw-error', root).textContent = 'Les deux mots de passe ne sont pas identiques.'; return; }
     await withBusy(e.currentTarget.querySelector('button'), async () => {
       const { error } = await supa.auth.updateUser({ password });
       if (error) { $('#pw-error', root).textContent = frError(error); return; }

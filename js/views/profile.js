@@ -2,7 +2,7 @@
 import { supa, frError } from '../supa.js';
 import { state, updateProfile } from '../state.js';
 import { db, refresh, flush, linkedPeople, pendingCount, programOf, readableUserIds, nameOf } from '../store.js';
-import { esc, $, toast, withBusy, confirmDialog, ROLE_LABEL } from '../ui.js';
+import { esc, $, toast, withBusy, confirmDialog, openSheet, ROLE_LABEL } from '../ui.js';
 import { getSettings, setSetting } from '../settings.js';
 import { exportSets, exportCardio, exportBody } from '../export.js';
 import { WEEKDAYS } from '../calc.js';
@@ -110,6 +110,7 @@ export function renderProfile(root) {
       </div>
     </section>
 
+    <button id="change-pw" class="btn btn-ghost btn-xl">Changer mon mot de passe</button>
     <button id="logout" class="btn btn-ghost btn-xl">Se déconnecter</button>
     <p class="muted small center">Charge · Basic-Fit Castres 💪</p>
   `;
@@ -191,9 +192,42 @@ export function renderProfile(root) {
     toast(`${n} ligne${n > 1 ? 's' : ''} exportée${n > 1 ? 's' : ''}`, 'ok');
   }));
 
+  $('#change-pw', root).addEventListener('click', () => openPasswordSheet());
+
   $('#logout', root).addEventListener('click', async () => {
     if (pendingCount() && !(await confirmDialog(`${pendingCount()} modification(s) ne sont pas encore envoyées. Elles seront envoyées à ta prochaine connexion sur ce téléphone. Se déconnecter quand même ?`, { ok: 'Se déconnecter' }))) return;
     lastCode = null;
     await supa.auth.signOut({ scope: 'local' }); // marche aussi hors-ligne
+  });
+}
+
+// Changer son mot de passe (connecté, avec du réseau)
+function openPasswordSheet() {
+  const sheet = openSheet(`
+    <form class="stack" id="pw-change">
+      <h2>Nouveau mot de passe</h2>
+      <label class="field">Nouveau mot de passe
+        <input name="p1" type="password" minlength="6" required autocomplete="new-password"></label>
+      <label class="field">Confirme-le
+        <input name="p2" type="password" minlength="6" required autocomplete="new-password"></label>
+      <label class="check"><input type="checkbox" id="pw-show"> Afficher</label>
+      <p class="form-error" role="alert"></p>
+      <button class="btn btn-primary btn-xl">Enregistrer</button>
+    </form>`);
+  const form = sheet.el.querySelector('form');
+  const err = form.querySelector('.form-error');
+  form.querySelector('#pw-show').addEventListener('change', (e) =>
+    form.querySelectorAll('[type=password],[data-pw]').forEach((i) => { i.dataset.pw = '1'; i.type = e.target.checked ? 'text' : 'password'; }));
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(form));
+    if (f.p1.length < 6) { err.textContent = '6 caractères minimum.'; return; }
+    if (f.p1 !== f.p2) { err.textContent = 'Les deux mots de passe ne sont pas identiques.'; return; }
+    withBusy(form.querySelector('.btn-primary'), async () => {
+      const { error } = await supa.auth.updateUser({ password: f.p1 });
+      if (error) { err.textContent = frError(error); return; }
+      sheet.close();
+      toast('Mot de passe modifié ✔', 'ok');
+    });
   });
 }

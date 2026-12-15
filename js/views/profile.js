@@ -1,0 +1,199 @@
+// Onglet Profil : identité, lien coach/athlète, programme, réglages, synchro, export, déconnexion.
+import { supa, frError } from '../supa.js';
+import { state, updateProfile } from '../state.js';
+import { db, refresh, flush, linkedPeople, pendingCount, programOf, readableUserIds, nameOf } from '../store.js';
+import { esc, $, toast, withBusy, confirmDialog, ROLE_LABEL } from '../ui.js';
+import { getSettings, setSetting } from '../settings.js';
+import { exportSets, exportCardio, exportBody } from '../export.js';
+import { WEEKDAYS } from '../calc.js';
+
+let lastCode = null; // dernier code généré (affiché tant qu'on reste sur l'écran)
+
+export function renderProfile(root) {
+  const p = state.profile;
+  const email = state.session.user.email;
+  const people = linkedPeople();
+  const athletes = people.filter((x) => x.relation === 'athlete');
+  const coaches = people.filter((x) => x.relation === 'coach');
+  const myProg = programOf(db.me);
+  const s = getSettings();
+  const pending = pendingCount();
+  const isCoach = p.role === 'coach';
+  const sharing = db.links.some((l) => l.coach_id === db.me && l.coach_shares_data);
+  const notifState = !('Notification' in window) ? 'unsupported' : Notification.permission;
+
+  const progSummary = (prog) => prog
+    ? prog.days.map((d) => `${WEEKDAYS[d.weekday].slice(0, 3)}. ${esc(d.label)}`).join(' · ')
+    : 'Aucun programme';
+
+  root.innerHTML = `
+    <header class="page-head"><h1>Profil</h1></header>
+
+    <section class="card profile-id">
+      <div class="avatar" aria-hidden="true">${esc((p.display_name || '?').charAt(0).toUpperCase())}</div>
+      <div><p class="profile-name">${esc(p.display_name)}</p><p class="muted small">${esc(email)}</p></div>
+      <span class="badge badge-${p.role}">${ROLE_LABEL[p.role]}</span>
+    </section>
+
+    <!-- Lien athlète / coach -->
+    ${!isCoach ? `
+    <section class="card stack">
+      <h2>Mon coach</h2>
+      ${coaches.map((c) => `<div class="person-row">
+          <span class="avatar sm coach">${esc(c.name.charAt(0).toUpperCase())}</span>
+          <span><b>${esc(c.name)}</b><br><small class="muted">${c.link.coach_shares_data ? 'Partage ses séances avec toi (comparaison possible)' : 'Ne partage pas ses séances'}</small></span>
+          <button class="btn-link danger-link" data-unlink="${c.link.id}">Retirer</button></div>`).join('')}
+      ${!coaches.length ? '<p class="muted">Génère un code et donne-le à ton coach : il le saisit dans son profil.</p>' : ''}
+      ${lastCode ? `<div class="invite-code" aria-live="polite"><span>Code d'invitation</span><b>${esc(lastCode)}</b><small>Valable 48 h, utilisable une fois</small></div>
+        <button class="btn btn-ghost" id="share-code">Partager le code</button>` : ''}
+      <button class="btn ${coaches.length ? 'btn-ghost' : 'btn-primary'}" id="gen-code">${lastCode ? 'Générer un nouveau code' : 'Générer un code d’invitation'}</button>
+    </section>` : `
+    <section class="card stack">
+      <h2>Mes athlètes</h2>
+      ${athletes.map((a) => { const prog = programOf(a.id); return `<div class="person-row">
+          <span class="avatar sm">${esc(a.name.charAt(0).toUpperCase())}</span>
+          <span><b>${esc(a.name)}</b><br><small class="muted">${progSummary(prog)}</small></span>
+          <button class="btn-link danger-link" data-unlink="${a.link.id}">Retirer</button></div>
+        <a class="btn btn-ghost" href="#/program/${a.id}">${prog ? 'Modifier' : 'Créer'} le programme de ${esc(a.name)}</a>`; }).join('')}
+      ${!athletes.length ? '<p class="muted">Demande à ton athlète de générer un code dans son profil, puis saisis-le ici.</p>' : ''}
+      <form id="redeem" class="inline-form">
+        <input name="code" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="CODE" aria-label="Code d'invitation" class="code-input">
+        <button class="btn btn-primary">Lier</button>
+      </form>
+      ${athletes.length ? `<label class="switch-row"><span>Partager mes séances avec mes athlètes<small>Ils pourront comparer leurs progressions avec les tiennes</small></span>
+        <input type="checkbox" role="switch" id="share" ${sharing ? 'checked' : ''}><span class="switch" aria-hidden="true"></span></label>` : ''}
+    </section>`}
+
+    <section class="card stack">
+      <h2>Mon programme</h2>
+      <p class="muted">${progSummary(myProg)}</p>
+      <a class="btn btn-ghost" href="#/program/me">${myProg ? 'Modifier mon programme' : 'Créer mon programme'}</a>
+    </section>
+
+    <form id="profile-form" class="card stack">
+      <h2>Mes infos</h2>
+      <label class="field">Prénom<input name="display_name" value="${esc(p.display_name)}" maxlength="40" required></label>
+      <fieldset class="field"><legend>Rôle</legend>
+        <div class="segmented">
+          <label><input type="radio" name="role" value="athlete" ${!isCoach ? 'checked' : ''}><span>Athlète</span></label>
+          <label><input type="radio" name="role" value="coach" ${isCoach ? 'checked' : ''}><span>Coach</span></label>
+        </div></fieldset>
+      <button class="btn btn-primary" type="submit">Enregistrer</button>
+    </form>
+
+    <section class="card stack">
+      <h2>Réglages</h2>
+      <label class="field">Repos par défaut
+        <select id="set-rest">${[45, 60, 75, 90, 120, 150, 180, 240].map((v) => `<option value="${v}" ${s.restSeconds === v ? 'selected' : ''}>${Math.floor(v / 60)} min ${String(v % 60).padStart(2, '0')}</option>`).join('')}</select></label>
+      <label class="field">Pas des boutons de charge
+        <select id="set-step">${[0.5, 1, 1.25, 2, 2.5, 5].map((v) => `<option value="${v}" ${s.weightStep === v ? 'selected' : ''}>${String(v).replace('.', ',')} kg</option>`).join('')}</select></label>
+      <label class="switch-row"><span>Bip à la fin du repos</span>
+        <input type="checkbox" role="switch" id="set-sound" ${s.sound ? 'checked' : ''}><span class="switch" aria-hidden="true"></span></label>
+      ${notifState === 'unsupported' ? '' : notifState === 'granted'
+        ? '<p class="muted small">🔔 Notifications activées</p>'
+        : `<button class="btn btn-ghost" id="notif">🔔 Activer les notifications</button>`}
+    </section>
+
+    <section class="card stack">
+      <h2>Données</h2>
+      <p class="${pending ? 'warn-text' : 'muted'}">${pending
+        ? `⏳ ${pending} modification${pending > 1 ? 's' : ''} en attente d'envoi${db.online ? '' : ' (hors-ligne)'}`
+        : `✔ Tout est synchronisé${db.lastSync ? ` · ${new Date(db.lastSync).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : ''}`}</p>
+      <button class="btn btn-ghost" id="sync">Synchroniser maintenant</button>
+      <h3 class="sub">Exporter en CSV (Excel)</h3>
+      ${readableUserIds().length > 1 ? `<label class="field"><span class="sr-only">Données de</span>
+        <select id="exp-who">${readableUserIds().map((id) => `<option value="${id}">${id === db.me ? 'Mes données' : 'Données de ' + esc(nameOf(id))}</option>`).join('')}</select></label>` : ''}
+      <div class="grid-3">
+        <button class="btn btn-ghost" data-exp="sets">Séries</button>
+        <button class="btn btn-ghost" data-exp="cardio">Cardio</button>
+        <button class="btn btn-ghost" data-exp="body">Corps</button>
+      </div>
+    </section>
+
+    <button id="logout" class="btn btn-ghost btn-xl">Se déconnecter</button>
+    <p class="muted small center">Charge · Basic-Fit Castres 💪</p>
+  `;
+
+  // ---- Lien coach ----
+  $('#gen-code', root)?.addEventListener('click', (e) => withBusy(e.currentTarget, async () => {
+    const { data, error } = await supa.rpc('create_invite');
+    if (error) { toast(frError(error), 'error'); return; }
+    lastCode = data;
+    renderProfile(root);
+  }));
+  $('#share-code', root)?.addEventListener('click', async () => {
+    const text = `Mon code coach sur Charge : ${lastCode} (valable 48 h)`;
+    try {
+      if (navigator.share) await navigator.share({ text });
+      else { await navigator.clipboard.writeText(lastCode); toast('Code copié ✔', 'ok'); }
+    } catch {}
+  });
+  $('#redeem', root)?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const code = new FormData(e.currentTarget).get('code').trim().toUpperCase();
+    if (code.length !== 6) { toast('Le code fait 6 caractères', 'error'); return; }
+    withBusy(e.currentTarget.querySelector('button'), async () => {
+      const { error } = await supa.rpc('redeem_invite', { p_code: code });
+      if (error) { toast(frError(error), 'error'); return; }
+      toast('Compte lié ✔', 'ok');
+      await refresh();
+      renderProfile(root);
+    });
+  });
+  root.querySelectorAll('[data-unlink]').forEach((b) => b.addEventListener('click', async () => {
+    if (!(await confirmDialog('Retirer ce lien ? Vous ne verrez plus les données l’un de l’autre.', { ok: 'Retirer', danger: true }))) return;
+    const { error } = await supa.from('links').delete().eq('id', b.dataset.unlink);
+    if (error) { toast(frError(error), 'error'); return; }
+    await refresh();
+    renderProfile(root);
+  }));
+  $('#share', root)?.addEventListener('change', async (e) => {
+    const { error } = await supa.rpc('set_coach_sharing', { p_share: e.target.checked });
+    if (error) { toast(frError(error), 'error'); e.target.checked = !e.target.checked; return; }
+    toast(e.target.checked ? 'Tes séances sont partagées ✔' : 'Partage désactivé', 'ok');
+    refresh();
+  });
+
+  // ---- Profil ----
+  $('#profile-form', root).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.currentTarget));
+    if (!f.display_name.trim()) { toast('Le prénom est obligatoire', 'error'); return; }
+    await withBusy(e.currentTarget.querySelector('[type=submit]'), async () => {
+      try {
+        await updateProfile({ display_name: f.display_name.trim(), role: f.role });
+        toast('Profil enregistré ✔', 'ok');
+        renderProfile(root);
+      } catch (err) { toast(frError(err), 'error'); }
+    });
+  });
+
+  // ---- Réglages ----
+  $('#set-rest', root).addEventListener('change', (e) => setSetting('restSeconds', Number(e.target.value)));
+  $('#set-step', root).addEventListener('change', (e) => setSetting('weightStep', Number(e.target.value)));
+  $('#set-sound', root).addEventListener('change', (e) => setSetting('sound', e.target.checked));
+  $('#notif', root)?.addEventListener('click', async () => {
+    const r = await Notification.requestPermission();
+    toast(r === 'granted' ? 'Notifications activées ✔' : 'Notifications refusées (modifiable dans les réglages du téléphone)', r === 'granted' ? 'ok' : 'error');
+    renderProfile(root);
+  });
+
+  // ---- Données ----
+  $('#sync', root).addEventListener('click', (e) => withBusy(e.currentTarget, async () => {
+    await flush();
+    const ok = await refresh();
+    toast(ok ? 'Synchronisé ✔' : 'Pas de connexion : réessaie plus tard', ok ? 'ok' : 'error');
+    renderProfile(root);
+  }));
+  root.querySelectorAll('[data-exp]').forEach((b) => b.addEventListener('click', () => {
+    const who = $('#exp-who', root)?.value || db.me;
+    const n = { sets: exportSets, cardio: exportCardio, body: exportBody }[b.dataset.exp](who);
+    toast(`${n} ligne${n > 1 ? 's' : ''} exportée${n > 1 ? 's' : ''}`, 'ok');
+  }));
+
+  $('#logout', root).addEventListener('click', async () => {
+    if (pendingCount() && !(await confirmDialog(`${pendingCount()} modification(s) ne sont pas encore envoyées. Elles seront envoyées à ta prochaine connexion sur ce téléphone. Se déconnecter quand même ?`, { ok: 'Se déconnecter' }))) return;
+    lastCode = null;
+    await supa.auth.signOut({ scope: 'local' }); // marche aussi hors-ligne
+  });
+}

@@ -1,0 +1,581 @@
+-- =====================================================================
+--  MUSCU APP (Dimitri & Xavien) — Schéma Supabase v1
+--  À coller dans Supabase > SQL Editor > New query > Run
+--  Le script peut être relancé : il supprime puis recrée tout (⚠️ efface les données).
+-- =====================================================================
+
+-- ---------------------------------------------------------------------
+-- 0. Nettoyage (permet de relancer le script pendant le développement)
+-- ---------------------------------------------------------------------
+drop trigger if exists on_auth_user_created on auth.users;
+drop table if exists public.notifications      cascade;
+drop table if exists public.comments           cascade;
+drop table if exists public.body_measurements  cascade;
+drop table if exists public.cardio_sessions    cascade;
+drop table if exists public.workout_sets       cascade;
+drop table if exists public.workouts           cascade;
+drop table if exists public.program_exercises  cascade;
+drop table if exists public.program_days       cascade;
+drop table if exists public.programs           cascade;
+drop table if exists public.exercises          cascade;
+drop table if exists public.invites            cascade;
+drop table if exists public.links              cascade;
+drop table if exists public.profiles           cascade;
+
+-- =====================================================================
+-- 1. TABLES
+-- =====================================================================
+
+-- Profil public de chaque utilisateur (créé automatiquement à l'inscription)
+create table public.profiles (
+  id            uuid primary key references auth.users(id) on delete cascade,
+  display_name  text not null default '',
+  role          text not null default 'athlete' check (role in ('athlete','coach')),
+  created_at    timestamptz not null default now()
+);
+
+-- Lien athlète <-> coach (créé uniquement via la fonction redeem_invite)
+create table public.links (
+  id                  uuid primary key default gen_random_uuid(),
+  athlete_id          uuid not null references public.profiles(id) on delete cascade,
+  coach_id            uuid not null references public.profiles(id) on delete cascade,
+  -- Le coach voit toujours les données de l'athlète.
+  -- L'athlète ne voit celles du coach (comparaison) que si le coach l'autorise :
+  coach_shares_data   boolean not null default false,
+  created_at          timestamptz not null default now(),
+  unique (athlete_id, coach_id),
+  check (athlete_id <> coach_id)
+);
+
+-- Codes d'invitation générés par l'athlète (6 caractères, valables 48 h, usage unique)
+create table public.invites (
+  code        text primary key,
+  athlete_id  uuid not null references public.profiles(id) on delete cascade,
+  expires_at  timestamptz not null default now() + interval '48 hours',
+  used_by     uuid references public.profiles(id) on delete set null,
+  used_at     timestamptz,
+  created_at  timestamptz not null default now()
+);
+
+-- Bibliothèque d'exercices : owner_id NULL = commun à tous, sinon exercice perso
+create table public.exercises (
+  id             uuid primary key default gen_random_uuid(),
+  owner_id       uuid references public.profiles(id) on delete cascade,
+  name           text not null,
+  muscle_group   text not null check (muscle_group in
+                   ('Pectoraux','Dos','Épaules','Biceps','Triceps','Avant-bras',
+                    'Quadriceps','Ischios','Fessiers','Mollets','Abdos','Autre')),
+  equipment      text not null check (equipment in
+                   ('machine','poulie','barre','halteres','smith','poids_corps','kettlebell','autre')),
+  is_unilateral  boolean not null default false,
+  created_at     timestamptz not null default now()
+);
+create unique index exercises_owner_name_uq
+  on public.exercises (coalesce(owner_id, '00000000-0000-0000-0000-000000000000'::uuid), lower(name));
+
+-- Programme d'entraînement (un seul actif par personne)
+create table public.programs (
+  id          uuid primary key default gen_random_uuid(),
+  owner_id    uuid not null references public.profiles(id) on delete cascade,  -- à qui il s'applique
+  created_by  uuid references public.profiles(id) on delete set null default auth.uid(), -- athlète ou coach
+  name        text not null,
+  is_active   boolean not null default true,
+  notes       text,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+create unique index programs_one_active_per_owner on public.programs(owner_id) where is_active;
+
+-- Jours du programme : 1 = lundi ... 7 = dimanche (norme ISO)
+create table public.program_days (
+  id          uuid primary key default gen_random_uuid(),
+  program_id  uuid not null references public.programs(id) on delete cascade,
+  weekday     smallint not null check (weekday between 1 and 7),
+  label       text not null,                 -- ex. "Pecs-Bras"
+  unique (program_id, weekday)
+);
+
+-- Exercices prévus pour un jour
+create table public.program_exercises (
+  id                uuid primary key default gen_random_uuid(),
+  program_day_id    uuid not null references public.program_days(id) on delete cascade,
+  exercise_id       uuid not null references public.exercises(id) on delete restrict,
+  position          smallint not null default 0,
+  target_sets       smallint not null default 3 check (target_sets between 1 and 20),
+  target_reps       text not null default '8-12',     -- texte : "10", "8-12", "max"
+  target_weight_kg  numeric(6,2) check (target_weight_kg >= 0),
+  rest_seconds      smallint not null default 90 check (rest_seconds between 0 and 900),
+  notes             text
+);
+
+-- Séance (id généré côté téléphone pour fonctionner hors-ligne)
+create table public.workouts (
+  id              uuid primary key default gen_random_uuid(),
+  user_id         uuid not null default auth.uid() references public.profiles(id) on delete cascade,
+  performed_on    date not null default current_date,
+  split_label     text,                                  -- "Pecs-Bras", "Dos", "Jambes"...
+  program_day_id  uuid references public.program_days(id) on delete set null,
+  rpe             smallint check (rpe between 1 and 10), -- ressenti global
+  duration_min    smallint check (duration_min between 0 and 600),
+  notes           text,
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now()
+);
+create index workouts_user_date_idx on public.workouts(user_id, performed_on desc);
+
+-- Séries d'une séance
+create table public.workout_sets (
+  id           uuid primary key default gen_random_uuid(),
+  workout_id   uuid not null references public.workouts(id) on delete cascade,
+  user_id      uuid not null default auth.uid() references public.profiles(id) on delete cascade,
+  exercise_id  uuid not null references public.exercises(id) on delete restrict,
+  set_number   smallint not null check (set_number between 1 and 50),
+  reps         smallint not null check (reps between 0 and 300),
+  weight_kg    numeric(6,2) not null default 0 check (weight_kg >= 0),
+  rpe          smallint check (rpe between 1 and 10),     -- optionnel, par série
+  is_warmup    boolean not null default false,
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now()
+);
+create index workout_sets_workout_idx on public.workout_sets(workout_id);
+create index workout_sets_user_ex_idx on public.workout_sets(user_id, exercise_id, created_at desc);
+
+-- Cardio (peut être rattaché à une séance ou indépendant)
+create table public.cardio_sessions (
+  id            uuid primary key default gen_random_uuid(),
+  user_id       uuid not null default auth.uid() references public.profiles(id) on delete cascade,
+  workout_id    uuid references public.workouts(id) on delete set null,
+  performed_on  date not null default current_date,
+  machine       text not null check (machine in
+                  ('tapis','velo','velo_allonge','rameur','elliptique','stepper','escalier','ski_erg','corde','autre')),
+  duration_min  numeric(5,1) not null check (duration_min > 0),
+  distance_km   numeric(6,2) check (distance_km >= 0),
+  avg_hr        smallint check (avg_hr between 30 and 230),
+  max_hr        smallint check (max_hr between 30 and 240),
+  calories      smallint check (calories >= 0),
+  notes         text,
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now()
+);
+create index cardio_user_date_idx on public.cardio_sessions(user_id, performed_on desc);
+
+-- Suivi corporel (toutes les mesures sont optionnelles)
+create table public.body_measurements (
+  id              uuid primary key default gen_random_uuid(),
+  user_id         uuid not null default auth.uid() references public.profiles(id) on delete cascade,
+  measured_on     date not null default current_date,
+  weight_kg       numeric(5,2) check (weight_kg between 20 and 300),
+  body_fat_pct    numeric(4,1) check (body_fat_pct between 2 and 70),
+  neck_cm         numeric(5,1),
+  shoulders_cm    numeric(5,1),
+  chest_cm        numeric(5,1),
+  waist_cm        numeric(5,1),
+  hips_cm         numeric(5,1),
+  arm_left_cm     numeric(5,1),
+  arm_right_cm    numeric(5,1),
+  thigh_left_cm   numeric(5,1),
+  thigh_right_cm  numeric(5,1),
+  calf_cm         numeric(5,1),
+  notes           text,
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now()
+);
+create index body_user_date_idx on public.body_measurements(user_id, measured_on desc);
+
+-- Commentaires sur une séance (coach, et l'athlète peut répondre)
+create table public.comments (
+  id                uuid primary key default gen_random_uuid(),
+  workout_id        uuid not null references public.workouts(id) on delete cascade,
+  workout_owner_id  uuid not null references public.profiles(id) on delete cascade, -- rempli par trigger
+  author_id         uuid not null default auth.uid() references public.profiles(id) on delete cascade,
+  body              text not null check (char_length(body) between 1 and 2000),
+  created_at        timestamptz not null default now()
+);
+create index comments_workout_idx on public.comments(workout_id, created_at);
+
+-- Notifications (créées uniquement par les triggers)
+create table public.notifications (
+  id            uuid primary key default gen_random_uuid(),
+  recipient_id  uuid not null references public.profiles(id) on delete cascade,
+  actor_id      uuid references public.profiles(id) on delete cascade,
+  kind          text not null check (kind in ('workout','comment','program','link')),
+  workout_id    uuid references public.workouts(id) on delete cascade,
+  message       text not null,
+  read_at       timestamptz,
+  created_at    timestamptz not null default now()
+);
+create index notifications_recipient_idx on public.notifications(recipient_id, created_at desc);
+
+-- =====================================================================
+-- 2. FONCTIONS D'AIDE POUR LES RÈGLES DE SÉCURITÉ (RLS)
+--    "security definer" = elles lisent la table links sans être bloquées par la RLS
+-- =====================================================================
+
+-- Suis-je le coach de cet athlète ?
+create or replace function public.is_coach_of(p_athlete uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from links where coach_id = auth.uid() and athlete_id = p_athlete);
+$$;
+
+-- Suis-je lié à cette personne (dans un sens ou dans l'autre) ?
+create or replace function public.is_linked(p_other uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from links
+    where (coach_id = auth.uid() and athlete_id = p_other)
+       or (athlete_id = auth.uid() and coach_id = p_other));
+$$;
+
+-- Ai-je le droit de LIRE les données d'entraînement de cette personne ?
+--  - les miennes : oui
+--  - celles de mon athlète (je suis son coach) : oui
+--  - celles de mon coach : seulement s'il a activé le partage
+create or replace function public.can_read_user(p_user uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select p_user = auth.uid()
+      or exists (select 1 from links where coach_id = auth.uid() and athlete_id = p_user)
+      or exists (select 1 from links where athlete_id = auth.uid() and coach_id = p_user and coach_shares_data);
+$$;
+
+-- Le programme : lisible / modifiable par son propriétaire et par son coach
+create or replace function public.can_edit_program(p_program uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from programs p
+                 where p.id = p_program
+                   and (p.owner_id = auth.uid() or public.is_coach_of(p.owner_id)));
+$$;
+
+create or replace function public.can_read_program(p_program uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from programs p
+                 where p.id = p_program and public.can_read_user(p.owner_id));
+$$;
+
+create or replace function public.program_of_day(p_day uuid)
+returns uuid language sql stable security definer set search_path = public as $$
+  select program_id from program_days where id = p_day;
+$$;
+
+-- =====================================================================
+-- 3. ROW LEVEL SECURITY
+-- =====================================================================
+alter table public.profiles           enable row level security;
+alter table public.links              enable row level security;
+alter table public.invites            enable row level security;
+alter table public.exercises          enable row level security;
+alter table public.programs           enable row level security;
+alter table public.program_days       enable row level security;
+alter table public.program_exercises  enable row level security;
+alter table public.workouts           enable row level security;
+alter table public.workout_sets       enable row level security;
+alter table public.cardio_sessions    enable row level security;
+alter table public.body_measurements  enable row level security;
+alter table public.comments           enable row level security;
+alter table public.notifications      enable row level security;
+
+-- PROFILES : je vois le mien et ceux des comptes liés ; je ne modifie que le mien
+create policy profiles_select on public.profiles for select to authenticated
+  using (id = auth.uid() or public.is_linked(id));
+create policy profiles_update on public.profiles for update to authenticated
+  using (id = auth.uid()) with check (id = auth.uid());
+
+-- LINKS : visibles par les deux personnes ; chacun peut rompre le lien.
+-- Création / modification uniquement via les fonctions redeem_invite et set_coach_sharing.
+create policy links_select on public.links for select to authenticated
+  using (auth.uid() in (athlete_id, coach_id));
+create policy links_delete on public.links for delete to authenticated
+  using (auth.uid() in (athlete_id, coach_id));
+
+-- INVITES : l'athlète voit / supprime ses codes. Création via create_invite().
+create policy invites_select on public.invites for select to authenticated
+  using (athlete_id = auth.uid());
+create policy invites_delete on public.invites for delete to authenticated
+  using (athlete_id = auth.uid());
+
+-- EXERCISES : bibliothèque commune + mes exercices + ceux des comptes liés (lecture)
+create policy exercises_select on public.exercises for select to authenticated
+  using (owner_id is null or owner_id = auth.uid() or public.is_linked(owner_id));
+create policy exercises_insert on public.exercises for insert to authenticated
+  with check (owner_id = auth.uid());
+create policy exercises_update on public.exercises for update to authenticated
+  using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+create policy exercises_delete on public.exercises for delete to authenticated
+  using (owner_id = auth.uid());
+
+-- PROGRAMS : le propriétaire ET son coach peuvent créer / modifier
+create policy programs_select on public.programs for select to authenticated
+  using (public.can_read_user(owner_id));
+create policy programs_insert on public.programs for insert to authenticated
+  with check ((owner_id = auth.uid() or public.is_coach_of(owner_id)) and created_by = auth.uid());
+create policy programs_update on public.programs for update to authenticated
+  using (owner_id = auth.uid() or public.is_coach_of(owner_id))
+  with check (owner_id = auth.uid() or public.is_coach_of(owner_id));
+create policy programs_delete on public.programs for delete to authenticated
+  using (owner_id = auth.uid() or public.is_coach_of(owner_id));
+
+create policy program_days_select on public.program_days for select to authenticated
+  using (public.can_read_program(program_id));
+create policy program_days_write on public.program_days for all to authenticated
+  using (public.can_edit_program(program_id))
+  with check (public.can_edit_program(program_id));
+
+create policy program_ex_select on public.program_exercises for select to authenticated
+  using (public.can_read_program(public.program_of_day(program_day_id)));
+create policy program_ex_write on public.program_exercises for all to authenticated
+  using (public.can_edit_program(public.program_of_day(program_day_id)))
+  with check (public.can_edit_program(public.program_of_day(program_day_id)));
+
+-- WORKOUTS : lecture selon can_read_user ; écriture UNIQUEMENT par le propriétaire
+-- (=> le coach lit mais ne peut jamais modifier une séance)
+create policy workouts_select on public.workouts for select to authenticated
+  using (public.can_read_user(user_id));
+create policy workouts_insert on public.workouts for insert to authenticated
+  with check (user_id = auth.uid());
+create policy workouts_update on public.workouts for update to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy workouts_delete on public.workouts for delete to authenticated
+  using (user_id = auth.uid());
+
+-- WORKOUT_SETS : idem + la série doit appartenir à une de MES séances
+create policy sets_select on public.workout_sets for select to authenticated
+  using (public.can_read_user(user_id));
+create policy sets_insert on public.workout_sets for insert to authenticated
+  with check (user_id = auth.uid()
+              and exists (select 1 from public.workouts w where w.id = workout_id and w.user_id = auth.uid()));
+create policy sets_update on public.workout_sets for update to authenticated
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid()
+              and exists (select 1 from public.workouts w where w.id = workout_id and w.user_id = auth.uid()));
+create policy sets_delete on public.workout_sets for delete to authenticated
+  using (user_id = auth.uid());
+
+-- CARDIO
+create policy cardio_select on public.cardio_sessions for select to authenticated
+  using (public.can_read_user(user_id));
+create policy cardio_insert on public.cardio_sessions for insert to authenticated
+  with check (user_id = auth.uid());
+create policy cardio_update on public.cardio_sessions for update to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy cardio_delete on public.cardio_sessions for delete to authenticated
+  using (user_id = auth.uid());
+
+-- MENSURATIONS
+create policy body_select on public.body_measurements for select to authenticated
+  using (public.can_read_user(user_id));
+create policy body_insert on public.body_measurements for insert to authenticated
+  with check (user_id = auth.uid());
+create policy body_update on public.body_measurements for update to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy body_delete on public.body_measurements for delete to authenticated
+  using (user_id = auth.uid());
+
+-- COMMENTS : on commente une séance qu'on a le droit de lire ; on ne modifie / supprime que les siens
+create policy comments_select on public.comments for select to authenticated
+  using (public.can_read_user(workout_owner_id));
+create policy comments_insert on public.comments for insert to authenticated
+  with check (author_id = auth.uid() and public.can_read_user(workout_owner_id));
+create policy comments_update on public.comments for update to authenticated
+  using (author_id = auth.uid()) with check (author_id = auth.uid());
+create policy comments_delete on public.comments for delete to authenticated
+  using (author_id = auth.uid());
+
+-- NOTIFICATIONS : je vois, marque comme lues et supprime les miennes
+create policy notif_select on public.notifications for select to authenticated
+  using (recipient_id = auth.uid());
+create policy notif_update on public.notifications for update to authenticated
+  using (recipient_id = auth.uid()) with check (recipient_id = auth.uid());
+create policy notif_delete on public.notifications for delete to authenticated
+  using (recipient_id = auth.uid());
+
+-- =====================================================================
+-- 4. TRIGGERS
+-- =====================================================================
+
+-- 4a. Création automatique du profil à l'inscription
+create or replace function public.handle_new_user()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare v_role text := coalesce(new.raw_user_meta_data->>'role', 'athlete');
+begin
+  if v_role not in ('athlete','coach') then v_role := 'athlete'; end if;
+  insert into public.profiles (id, display_name, role)
+  values (new.id,
+          coalesce(nullif(new.raw_user_meta_data->>'display_name',''), split_part(new.email,'@',1)),
+          v_role);
+  return new;
+end $$;
+
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- 4b. Mise à jour automatique de updated_at (utile pour la synchro hors-ligne)
+create or replace function public.touch_updated_at()
+returns trigger language plpgsql as $$
+begin new.updated_at := now(); return new; end $$;
+
+create trigger trg_touch_workouts  before update on public.workouts          for each row execute function public.touch_updated_at();
+create trigger trg_touch_sets      before update on public.workout_sets      for each row execute function public.touch_updated_at();
+create trigger trg_touch_cardio    before update on public.cardio_sessions   for each row execute function public.touch_updated_at();
+create trigger trg_touch_body      before update on public.body_measurements for each row execute function public.touch_updated_at();
+create trigger trg_touch_programs  before update on public.programs          for each row execute function public.touch_updated_at();
+
+-- 4c. Commentaire : renseigne le propriétaire de la séance et force l'auteur
+create or replace function public.comments_before_insert()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  select user_id into new.workout_owner_id from workouts where id = new.workout_id;
+  if new.workout_owner_id is null then raise exception 'Séance introuvable'; end if;
+  new.author_id := auth.uid();
+  return new;
+end $$;
+
+create trigger trg_comments_before_insert
+  before insert on public.comments
+  for each row execute function public.comments_before_insert();
+
+-- 4d. Notification quand une séance démarre (elle est créée dès le début, puis complétée en direct)
+create or replace function public.notify_new_workout()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare v_name text;
+begin
+  select display_name into v_name from profiles where id = new.user_id;
+  -- au coach de l'athlète
+  insert into notifications (recipient_id, actor_id, kind, workout_id, message)
+  select l.coach_id, new.user_id, 'workout', new.id,
+         v_name || ' a commencé une séance' || coalesce(' : ' || new.split_label, '')
+  from links l where l.athlete_id = new.user_id;
+  -- à l'athlète, si le coach partage ses données
+  insert into notifications (recipient_id, actor_id, kind, workout_id, message)
+  select l.athlete_id, new.user_id, 'workout', new.id,
+         v_name || ' a commencé une séance' || coalesce(' : ' || new.split_label, '')
+  from links l where l.coach_id = new.user_id and l.coach_shares_data;
+  return new;
+end $$;
+
+create trigger trg_notify_new_workout
+  after insert on public.workouts
+  for each row execute function public.notify_new_workout();
+
+-- 4e. Notification quand un commentaire est ajouté (à tous ceux qui suivent la séance, sauf l'auteur)
+create or replace function public.notify_new_comment()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare v_name text;
+begin
+  select display_name into v_name from profiles where id = new.author_id;
+  insert into notifications (recipient_id, actor_id, kind, workout_id, message)
+  select r.id, new.author_id, 'comment', new.workout_id,
+         v_name || ' a commenté : « ' || left(new.body, 80) || ' »'
+  from (
+    select new.workout_owner_id as id
+    union
+    select l.coach_id from links l where l.athlete_id = new.workout_owner_id
+  ) r
+  where r.id <> new.author_id;
+  return new;
+end $$;
+
+create trigger trg_notify_new_comment
+  after insert on public.comments
+  for each row execute function public.notify_new_comment();
+
+-- 4f. Notification quand le coach crée / modifie le programme de l'athlète
+create or replace function public.notify_program_change()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is not null and auth.uid() <> new.owner_id then
+    insert into notifications (recipient_id, actor_id, kind, message)
+    values (new.owner_id, auth.uid(), 'program',
+            'Ton coach a mis à jour ton programme « ' || new.name || ' »');
+  end if;
+  return new;
+end $$;
+
+create trigger trg_notify_program_change
+  after insert or update on public.programs
+  for each row execute function public.notify_program_change();
+
+-- =====================================================================
+-- 5. FONCTIONS APPELÉES PAR L'APPLI (RPC)
+-- =====================================================================
+
+-- L'athlète génère un code d'invitation (les anciens codes non utilisés sont supprimés)
+create or replace function public.create_invite()
+returns text language plpgsql security definer set search_path = public as $$
+declare
+  v_alphabet constant text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; -- sans 0/O/1/I : pas de confusion
+  v_bytes bytea;
+  v_code  text;
+begin
+  if auth.uid() is null then raise exception 'Non connecté'; end if;
+  delete from invites where athlete_id = auth.uid() and used_at is null;
+  loop
+    v_bytes := uuid_send(gen_random_uuid());
+    v_code  := '';
+    for i in 0..5 loop
+      v_code := v_code || substr(v_alphabet, (get_byte(v_bytes, i) % 32) + 1, 1);
+    end loop;
+    exit when not exists (select 1 from invites where code = v_code);
+  end loop;
+  insert into invites (code, athlete_id) values (v_code, auth.uid());
+  return v_code;
+end $$;
+
+-- Le coach saisit le code => création du lien
+create or replace function public.redeem_invite(p_code text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare
+  v_inv  invites%rowtype;
+  v_link uuid;
+begin
+  if auth.uid() is null then raise exception 'Non connecté'; end if;
+  select * into v_inv from invites where code = upper(trim(p_code)) for update;
+  if not found or v_inv.used_at is not null or v_inv.expires_at < now() then
+    raise exception 'Code invalide ou expiré';
+  end if;
+  if v_inv.athlete_id = auth.uid() then
+    raise exception 'Tu ne peux pas utiliser ton propre code';
+  end if;
+
+  insert into links (athlete_id, coach_id) values (v_inv.athlete_id, auth.uid())
+  on conflict (athlete_id, coach_id) do nothing
+  returning id into v_link;
+  if v_link is null then
+    select id into v_link from links where athlete_id = v_inv.athlete_id and coach_id = auth.uid();
+  end if;
+
+  update invites set used_by = auth.uid(), used_at = now() where code = v_inv.code;
+
+  insert into notifications (recipient_id, actor_id, kind, message)
+  select v_inv.athlete_id, auth.uid(), 'link',
+         display_name || ' est maintenant ton coach' from profiles where id = auth.uid();
+  return v_link;
+end $$;
+
+-- Le coach active / désactive le partage de SES propres données avec ses athlètes
+create or replace function public.set_coach_sharing(p_share boolean)
+returns void language sql security definer set search_path = public as $$
+  update links set coach_shares_data = p_share where coach_id = auth.uid();
+$$;
+
+-- Seuls les utilisateurs connectés peuvent appeler les fonctions
+revoke execute on function public.create_invite()            from public, anon;
+revoke execute on function public.redeem_invite(text)        from public, anon;
+revoke execute on function public.set_coach_sharing(boolean) from public, anon;
+grant  execute on function public.create_invite()            to authenticated;
+grant  execute on function public.redeem_invite(text)        to authenticated;
+grant  execute on function public.set_coach_sharing(boolean) to authenticated;
+
+-- Droits d'accès à l'API (la RLS ci-dessus filtre ensuite ligne par ligne)
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+revoke all on all tables in schema public from anon;
+
+-- =====================================================================
+-- 6. TEMPS RÉEL (Supabase Realtime respecte la RLS)
+-- =====================================================================
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    alter publication supabase_realtime add table public.notifications, public.comments, public.workouts;
+  end if;
+end $$;

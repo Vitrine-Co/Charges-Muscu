@@ -1,0 +1,235 @@
+// Onglet "Séance" : le programme du jour, la semaine en cours, le cardio, les notifications.
+import { db, save, remove, programOf, workoutsOf, cardioOf, setsOfWorkout, exerciseName, linkedPeople,
+  unreadCount, markNotificationsRead } from '../store.js';
+import { state } from '../state.js';
+import { esc, fmtDateLong, openSheet, toast, confirmDialog } from '../ui.js';
+import { isoDate, isoWeekday, WEEKDAYS, mondayOf, uuid, fmtNum, fmtShort, setVolume, parseDate, toNum, toField } from '../calc.js';
+import { createDefaultProgram } from './program.js';
+import { activeWorkoutId, setActiveWorkout } from './session.js';
+
+export function startWorkout({ label = 'Séance libre', programDayId = null } = {}) {
+  const id = uuid();
+  save('workouts', {
+    id, user_id: db.me, performed_on: isoDate(), split_label: label, program_day_id: programDayId,
+    created_at: new Date().toISOString(),
+  });
+  setActiveWorkout(id);
+  location.hash = '#/session/' + id;
+}
+
+const fmtTarget = (it) =>
+  `${it.target_sets} × ${esc(it.target_reps)}${it.target_weight_kg ? ` · ${fmtNum(it.target_weight_kg, 2)} kg` : ''}`;
+
+export function renderToday(root) {
+  const me = db.me;
+  const prog = programOf(me);
+  const wd = isoWeekday();
+  const day = prog?.days.find((d) => d.weekday === wd);
+  const activeId = activeWorkoutId();
+  const active = activeId && db.workouts.find((w) => w.id === activeId);
+  const todayStr = isoDate();
+  const doneToday = workoutsOf(me).filter((w) => w.performed_on === todayStr && w.id !== activeId && setsOfWorkout(w.id).length);
+  const unread = unreadCount();
+
+  // ---- Bloc principal ----
+  let main;
+  if (active) {
+    const n = setsOfWorkout(active.id).length;
+    main = `<section class="card hero">
+        <p class="eyebrow">Séance en cours</p>
+        <h2 class="hero-title">${esc(active.split_label || 'Séance')}</h2>
+        <p class="muted">${n} série${n > 1 ? 's' : ''} enregistrée${n > 1 ? 's' : ''}</p>
+        <a class="btn btn-primary btn-xl" href="#/session/${active.id}">Reprendre la séance</a>
+      </section>`;
+  } else if (day) {
+    main = `<section class="card hero">
+        <p class="eyebrow">Au programme aujourd'hui</p>
+        <h2 class="hero-title">${esc(day.label)}</h2>
+        ${day.items.length ? `<ol class="plan-list">${day.items.map((it) => `
+          <li><span>${esc(exerciseName(it.exercise_id))}</span><small>${fmtTarget(it)}</small></li>`).join('')}</ol>`
+          : '<p class="muted">Aucun exercice prévu pour ce jour.</p>'}
+        ${doneToday.length ? `<p class="ok-line">✔ Déjà une séance enregistrée aujourd'hui</p>` : ''}
+        <button class="btn btn-primary btn-xl" data-start="${day.id}">Commencer la séance</button>
+      </section>`;
+  } else if (prog) {
+    const next = prog.days.find((d) => d.weekday > wd) || prog.days[0];
+    main = `<section class="card hero">
+        <p class="eyebrow">Jour de repos</p>
+        <h2 class="hero-title">Récupère bien 😴</h2>
+        ${next ? `<p class="muted">Prochaine séance : <b>${WEEKDAYS[next.weekday]}</b> · ${esc(next.label)}</p>` : ''}
+      </section>`;
+  } else {
+    main = `<section class="card hero">
+        <p class="eyebrow">Programme</p>
+        <h2 class="hero-title">Pas encore de programme</h2>
+        <p class="muted">Crée ton split de départ : mardi pecs-bras, jeudi dos, samedi jambes. Tu pourras tout modifier ensuite.</p>
+        <button class="btn btn-primary btn-xl" id="default-prog">Créer mon programme de départ</button>
+        <a class="btn btn-ghost" href="#/program/${me}">Composer mon programme</a>
+      </section>`;
+  }
+
+  // ---- Autres séances possibles ----
+  const others = (prog?.days || []).filter((d) => d.id !== day?.id);
+  const alt = active ? '' : `
+    <section class="stack-tight">
+      <h2 class="section-title">Autre séance</h2>
+      <div class="chips">
+        ${others.map((d) => `<button class="chip chip-lg" data-start="${d.id}">${esc(d.label)} <small>${WEEKDAYS[d.weekday].slice(0, 3)}.</small></button>`).join('')}
+        <button class="chip chip-lg" id="free">Séance libre</button>
+      </div>
+    </section>`;
+
+  // ---- Semaine en cours ----
+  const monday = mondayOf(new Date());
+  const myW = workoutsOf(me), myC = cardioOf(me);
+  const week = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(monday); d.setDate(monday.getDate() + i);
+    const ds = isoDate(d);
+    const planned = prog?.days.find((x) => x.weekday === i + 1);
+    const did = myW.some((w) => w.performed_on === ds && (setsOfWorkout(w.id).length || w.id === activeId));
+    const cardio = myC.some((c) => c.performed_on === ds);
+    return `<li class="wd ${ds === todayStr ? 'is-today' : ''} ${did ? 'did' : ''} ${cardio ? 'cardio' : ''}">
+      <span class="wd-name">${WEEKDAYS[i + 1].slice(0, 1)}</span>
+      <span class="wd-dot" aria-hidden="true">${did ? '✔' : planned ? '•' : ''}</span>
+      <span class="sr-only">${WEEKDAYS[i + 1]} : ${did ? 'séance faite' : planned ? 'prévu ' + planned.label : 'rien'}${cardio ? ', cardio' : ''}</span>
+    </li>`;
+  }).join('');
+  const weekVolume = myW.filter((w) => parseDate(w.performed_on) >= monday)
+    .reduce((t, w) => t + setsOfWorkout(w.id).reduce((s, x) => s + setVolume(x), 0), 0);
+
+  // ---- Activité des personnes liées ----
+  const peers = linkedPeople().map((p) => {
+    const last = workoutsOf(p.id)[0];
+    if (!last) return '';
+    const n = setsOfWorkout(last.id).length;
+    return `<a class="card peer" href="#/workout/${last.id}">
+      <span class="avatar sm ${p.relation === 'coach' ? 'coach' : ''}">${esc(p.name.charAt(0).toUpperCase())}</span>
+      <span><b>${esc(p.name)}</b> · ${esc(last.split_label || 'Séance')}<br>
+      <small class="muted">${fmtShort(last.performed_on)} · ${n} séries</small></span><span aria-hidden="true">›</span></a>`;
+  }).join('');
+
+  const todayCardio = myC.filter((c) => c.performed_on === todayStr);
+
+  root.innerHTML = `
+    <header class="page-head head-row">
+      <div><p class="eyebrow">${esc(fmtDateLong())}</p>
+      <h1>Salut ${esc(state.profile?.display_name || '')}</h1></div>
+      <button class="icon-btn bell" id="bell" aria-label="Notifications${unread ? ` (${unread} non lues)` : ''}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+        ${unread ? `<span class="badge-count">${unread}</span>` : ''}
+      </button>
+    </header>
+    ${main}
+    ${alt}
+    <section class="card">
+      <div class="row-between"><h2>Cette semaine</h2><span class="muted small">${fmtNum(weekVolume / 1000, 2)} t soulevées</span></div>
+      <ol class="week-strip">${week}</ol>
+    </section>
+    <section class="stack-tight">
+      <button class="btn btn-ghost btn-xl" id="cardio">＋ Ajouter du cardio</button>
+      ${todayCardio.map((c) => `<p class="muted small center">Aujourd'hui : ${esc(CARDIO[c.machine] || c.machine)} · ${fmtNum(c.duration_min)} min${c.distance_km ? ` · ${fmtNum(c.distance_km, 2)} km` : ''}</p>`).join('')}
+    </section>
+    ${peers ? `<section class="stack-tight"><h2 class="section-title">Dernière séance</h2>${peers}</section>` : ''}
+  `;
+
+  root.querySelectorAll('[data-start]').forEach((b) => b.addEventListener('click', () => {
+    const d = prog.days.find((x) => x.id === b.dataset.start);
+    startWorkout({ label: d.label, programDayId: d.id });
+  }));
+  root.querySelector('#free')?.addEventListener('click', () => startWorkout());
+  root.querySelector('#default-prog')?.addEventListener('click', () => {
+    createDefaultProgram(me);
+    toast('Programme créé ✔ Modifiable depuis Profil › Programme', 'ok');
+    renderToday(root);
+  });
+  root.querySelector('#cardio').addEventListener('click', () => openCardioSheet({ onSaved: () => renderToday(root) }));
+  root.querySelector('#bell').addEventListener('click', () => openNotifications(() => renderToday(root)));
+}
+
+// ---------------------------------------------------------------------
+// Cardio
+// ---------------------------------------------------------------------
+export const CARDIO = { tapis: 'Tapis', velo: 'Vélo', velo_allonge: 'Vélo allongé', rameur: 'Rameur', elliptique: 'Elliptique',
+  stepper: 'Stepper', escalier: 'Escalier', ski_erg: 'Ski erg', corde: 'Corde à sauter', autre: 'Autre' };
+
+export function openCardioSheet({ workoutId = null, existing = null, onSaved } = {}) {
+  const c = existing || { machine: 'tapis', duration_min: 20, performed_on: isoDate() };
+  const sheet = openSheet(`
+    <form class="stack" id="cardio-form">
+      <h2>${existing ? 'Modifier le cardio' : 'Cardio'}</h2>
+      <fieldset class="field"><legend>Machine</legend>
+        <div class="chips">${Object.entries(CARDIO).map(([k, v]) => `
+          <label class="chip-radio"><input type="radio" name="machine" value="${k}" ${c.machine === k ? 'checked' : ''}><span>${v}</span></label>`).join('')}
+        </div>
+      </fieldset>
+      <div class="row-2">
+        <label class="field">Durée (min)<input name="duration_min" type="text" inputmode="decimal" autocomplete="off" required value="${toField(c.duration_min)}"></label>
+        <label class="field">Distance (km)<input name="distance_km" type="text" inputmode="decimal" autocomplete="off" value="${toField(c.distance_km)}" placeholder="—"></label>
+      </div>
+      <div class="row-2">
+        <label class="field">FC moyenne<input name="avg_hr" type="number" inputmode="numeric" min="30" max="230" value="${c.avg_hr ?? ''}" placeholder="bpm"></label>
+        <label class="field">FC max<input name="max_hr" type="number" inputmode="numeric" min="30" max="240" value="${c.max_hr ?? ''}" placeholder="bpm"></label>
+      </div>
+      <div class="row-2">
+        <label class="field">Calories<input name="calories" type="number" inputmode="numeric" min="0" value="${c.calories ?? ''}" placeholder="kcal"></label>
+        <label class="field">Date<input name="performed_on" type="date" value="${c.performed_on}" max="${isoDate()}"></label>
+      </div>
+      <label class="field">Notes<input name="notes" maxlength="300" value="${esc(c.notes || '')}" placeholder="ex. inclinaison 10 %, vitesse 5,5"></label>
+      <p class="form-error" role="alert"></p>
+      <button class="btn btn-primary btn-xl">Enregistrer</button>
+      ${existing ? '<button type="button" class="btn btn-danger" id="del-cardio">Supprimer ce cardio</button>' : ''}
+    </form>`);
+  sheet.el.querySelector('#del-cardio')?.addEventListener('click', async () => {
+    sheet.close();
+    if (!(await confirmDialog('Supprimer ce cardio ?', { ok: 'Supprimer', danger: true }))) return;
+    remove('cardio_sessions', existing.id);
+    onSaved?.(null);
+  });
+  sheet.el.querySelector('form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.currentTarget));
+    const num = (v) => toNum(v);
+    const row = {
+      id: existing?.id || uuid(), user_id: db.me, workout_id: existing ? existing.workout_id : workoutId,
+      machine: f.machine, duration_min: num(f.duration_min), distance_km: num(f.distance_km),
+      avg_hr: num(f.avg_hr), max_hr: num(f.max_hr), calories: num(f.calories),
+      performed_on: f.performed_on || isoDate(), notes: f.notes?.trim() || null,
+    };
+    const err = sheet.el.querySelector('.form-error');
+    if (!row.duration_min || !(row.duration_min > 0) || row.duration_min > 600) { err.textContent = 'Indique la durée en minutes (ex. 20 ou 12,5).'; return; }
+    if (Number.isNaN(row.distance_km) || row.distance_km < 0) { err.textContent = 'Distance invalide (ex. 2,5).'; return; }
+    if ([row.avg_hr, row.max_hr, row.calories].some(Number.isNaN)) { err.textContent = 'Un des nombres est invalide.'; return; }
+    if (row.avg_hr && (row.avg_hr < 30 || row.avg_hr > 230)) { err.textContent = 'FC moyenne entre 30 et 230.'; return; }
+    if (row.max_hr && (row.max_hr < 30 || row.max_hr > 240)) { err.textContent = 'FC max entre 30 et 240.'; return; }
+    save('cardio_sessions', row);
+    sheet.close();
+    toast('Cardio enregistré ✔', 'ok');
+    onSaved?.(row);
+  });
+}
+
+// ---------------------------------------------------------------------
+// Notifications
+// ---------------------------------------------------------------------
+function timeAgo(iso) {
+  const s = (Date.now() - new Date(iso).getTime()) / 1000;
+  if (s < 60) return "à l'instant";
+  if (s < 3600) return `il y a ${Math.floor(s / 60)} min`;
+  if (s < 86400) return `il y a ${Math.floor(s / 3600)} h`;
+  return new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+}
+
+export function openNotifications(onClose) {
+  const items = db.notifications.slice(0, 50);
+  const sheet = openSheet(`
+    <h2>Notifications</h2>
+    ${items.length ? `<ul class="notif-list">${items.map((n) => `
+      <li class="${n.read_at ? '' : 'unread'}">
+        ${n.workout_id ? `<a href="#/workout/${n.workout_id}">` : '<div>'}
+          <span>${esc(n.message)}</span><small class="muted">${timeAgo(n.created_at)}</small>
+        ${n.workout_id ? '</a>' : '</div>'}
+      </li>`).join('')}</ul>` : '<p class="muted">Rien pour le moment.</p>'}
+  `, { onClose });
+  sheet.el.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => sheet.close()));
+  if (items.some((n) => !n.read_at)) markNotificationsRead().catch(() => {});
+}

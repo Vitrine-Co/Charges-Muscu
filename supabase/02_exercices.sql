@@ -1,0 +1,97 @@
+-- =====================================================================
+--  Bibliothèque d'exercices commune (équipement courant Basic-Fit)
+--  À lancer APRÈS 01_schema.sql. Relançable sans doublons.
+-- =====================================================================
+insert into public.exercises (owner_id, name, muscle_group, equipment, is_unilateral) values
+-- Pectoraux
+(null,'Développé couché barre','Pectoraux','barre',false),
+(null,'Développé incliné barre','Pectoraux','barre',false),
+(null,'Développé couché haltères','Pectoraux','halteres',false),
+(null,'Développé incliné haltères','Pectoraux','halteres',false),
+(null,'Développé couché Smith','Pectoraux','smith',false),
+(null,'Développé incliné Smith','Pectoraux','smith',false),
+(null,'Chest press machine','Pectoraux','machine',false),
+(null,'Chest press incliné machine','Pectoraux','machine',false),
+(null,'Pec deck (butterfly)','Pectoraux','machine',false),
+(null,'Écarté haltères','Pectoraux','halteres',false),
+(null,'Écarté poulie vis-à-vis','Pectoraux','poulie',false),
+(null,'Écarté poulie basse','Pectoraux','poulie',false),
+(null,'Dips','Pectoraux','poids_corps',false),
+(null,'Pompes','Pectoraux','poids_corps',false),
+-- Dos
+(null,'Tractions','Dos','poids_corps',false),
+(null,'Tractions assistées machine','Dos','machine',false),
+(null,'Tirage vertical poulie haute','Dos','poulie',false),
+(null,'Tirage vertical prise serrée','Dos','poulie',false),
+(null,'Tirage horizontal poulie basse','Dos','poulie',false),
+(null,'Rowing barre','Dos','barre',false),
+(null,'Rowing haltère un bras','Dos','halteres',true),
+(null,'Rowing machine','Dos','machine',false),
+(null,'Rowing T-bar','Dos','barre',false),
+(null,'Lat pulldown machine','Dos','machine',false),
+(null,'Pull-over poulie','Dos','poulie',false),
+(null,'Soulevé de terre','Dos','barre',false),
+(null,'Extension lombaires','Dos','poids_corps',false),
+(null,'Shrugs haltères','Dos','halteres',false),
+-- Épaules
+(null,'Développé militaire barre','Épaules','barre',false),
+(null,'Développé épaules haltères','Épaules','halteres',false),
+(null,'Shoulder press machine','Épaules','machine',false),
+(null,'Élévations latérales haltères','Épaules','halteres',false),
+(null,'Élévations latérales poulie','Épaules','poulie',true),
+(null,'Élévations latérales machine','Épaules','machine',false),
+(null,'Élévations frontales','Épaules','halteres',false),
+(null,'Oiseau haltères','Épaules','halteres',false),
+(null,'Reverse pec deck','Épaules','machine',false),
+(null,'Face pull','Épaules','poulie',false),
+-- Biceps
+(null,'Curl barre','Biceps','barre',false),
+(null,'Curl barre EZ','Biceps','barre',false),
+(null,'Curl haltères','Biceps','halteres',false),
+(null,'Curl marteau','Biceps','halteres',false),
+(null,'Curl incliné haltères','Biceps','halteres',false),
+(null,'Curl pupitre machine','Biceps','machine',false),
+(null,'Curl poulie basse','Biceps','poulie',false),
+(null,'Curl concentré','Biceps','halteres',true),
+-- Triceps
+(null,'Extension triceps poulie corde','Triceps','poulie',false),
+(null,'Extension triceps poulie barre','Triceps','poulie',false),
+(null,'Barre au front','Triceps','barre',false),
+(null,'Extension nuque haltère','Triceps','halteres',false),
+(null,'Dips machine','Triceps','machine',false),
+(null,'Kickback haltère','Triceps','halteres',true),
+(null,'Développé couché prise serrée','Triceps','barre',false),
+-- Avant-bras
+(null,'Curl poignets','Avant-bras','halteres',false),
+-- Quadriceps
+(null,'Squat barre','Quadriceps','barre',false),
+(null,'Squat Smith','Quadriceps','smith',false),
+(null,'Presse à cuisses','Quadriceps','machine',false),
+(null,'Hack squat','Quadriceps','machine',false),
+(null,'Leg extension','Quadriceps','machine',false),
+(null,'Fentes haltères','Quadriceps','halteres',false),
+(null,'Squat bulgare','Quadriceps','halteres',true),
+(null,'Goblet squat','Quadriceps','halteres',false),
+-- Ischios
+(null,'Leg curl allongé','Ischios','machine',false),
+(null,'Leg curl assis','Ischios','machine',false),
+(null,'Soulevé de terre roumain','Ischios','barre',false),
+(null,'Soulevé de terre jambes tendues haltères','Ischios','halteres',false),
+-- Fessiers
+(null,'Hip thrust barre','Fessiers','barre',false),
+(null,'Hip thrust machine','Fessiers','machine',false),
+(null,'Abducteurs machine','Fessiers','machine',false),
+(null,'Adducteurs machine','Fessiers','machine',false),
+(null,'Kickback fessier poulie','Fessiers','poulie',true),
+-- Mollets
+(null,'Mollets debout machine','Mollets','machine',false),
+(null,'Mollets assis machine','Mollets','machine',false),
+(null,'Mollets à la presse','Mollets','machine',false),
+-- Abdos
+(null,'Crunch','Abdos','poids_corps',false),
+(null,'Crunch poulie haute','Abdos','poulie',false),
+(null,'Crunch machine','Abdos','machine',false),
+(null,'Relevé de jambes suspendu','Abdos','poids_corps',false),
+(null,'Gainage planche','Abdos','poids_corps',false),
+(null,'Russian twist','Abdos','poids_corps',false)
+on conflict do nothing;

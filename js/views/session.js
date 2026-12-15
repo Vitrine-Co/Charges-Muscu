@@ -1,0 +1,337 @@
+// Écran de saisie pendant la séance : pensé pour une main, gros boutons,
+// valeurs reprises de la dernière fois, minuteur de repos automatique.
+import { db, save, remove, setsOfWorkout, exerciseName, lastPerformance, cardioOf } from '../store.js';
+import { esc, openSheet, toast, confirmDialog, buzz } from '../ui.js';
+import { uuid, e1rm, fmtNum, fmtDay, round, isoDate, toNum, toField } from '../calc.js';
+import { getSettings } from '../settings.js';
+import { startRest, primeAudio, stop as stopTimer } from '../timer.js';
+import { openExercisePicker } from '../picker.js';
+import { openCardioSheet, CARDIO } from './today.js';
+
+// ---------- Séance en cours (mémorisée sur le téléphone) ----------
+const ACTIVE = 'charge-active';
+export const activeWorkoutId = () => {
+  const id = localStorage.getItem(ACTIVE);
+  if (id && !db.workouts.some((w) => w.id === id)) { localStorage.removeItem(ACTIVE); return null; }
+  return id;
+};
+export const setActiveWorkout = (id) => (id ? localStorage.setItem(ACTIVE, id) : localStorage.removeItem(ACTIVE));
+
+// Exercices ajoutés en cours de séance (pas encore de série)
+const extraKey = (wid) => 'charge-extra:' + wid;
+const getExtra = (wid) => JSON.parse(localStorage.getItem(extraKey(wid)) || '[]');
+const setExtra = (wid, list) => localStorage.setItem(extraKey(wid), JSON.stringify(list));
+
+// Valeurs en cours de réglage (+/-) pour chaque exercice
+const drafts = new Map();
+let openExId = null;
+let openForWorkout = null;
+let chronoTimer, wakeLock;
+
+function plannedItems(w) {
+  if (!w.program_day_id) return [];
+  return db.program_exercises.filter((x) => x.program_day_id === w.program_day_id).sort((a, b) => a.position - b.position);
+}
+
+function exerciseOrder(w, sets) {
+  const order = [];
+  const add = (id) => { if (id && !order.includes(id)) order.push(id); };
+  plannedItems(w).forEach((it) => add(it.exercise_id));
+  sets.forEach((s) => add(s.exercise_id));
+  getExtra(w.id).forEach(add);
+  return order;
+}
+
+// Valeurs proposées pour la prochaine série
+function suggestion(w, exId, doneSets, plan) {
+  if (doneSets.length) {
+    const l = doneSets[doneSets.length - 1];
+    return { w: Number(l.weight_kg), r: l.reps };
+  }
+  const last = lastPerformance(w.user_id, exId, w.id);
+  if (last) {
+    const work = last.sets.filter((s) => !s.is_warmup);
+    const s = work[0] || last.sets[0];
+    return { w: Number(s.weight_kg), r: s.reps };
+  }
+  return { w: Number(plan?.target_weight_kg || 0), r: parseInt(plan?.target_reps, 10) || 10 };
+}
+
+async function keepScreenOn() {
+  try { if ('wakeLock' in navigator && document.visibilityState === 'visible') wakeLock = await navigator.wakeLock.request('screen'); } catch {}
+}
+
+export function leaveSession() {
+  clearInterval(chronoTimer);
+  try { wakeLock?.release(); } catch {}
+  wakeLock = null;
+}
+
+export function renderSession(root, workoutId) {
+  const w = db.workouts.find((x) => x.id === workoutId);
+  if (!w) {
+    root.innerHTML = `<section class="card empty"><p class="big">Séance introuvable</p><a class="btn btn-ghost" href="#/today">Retour</a></section>`;
+    return;
+  }
+  if (w.user_id !== db.me) { location.hash = '#/workout/' + w.id; return; }
+  if (openForWorkout !== w.id) { openForWorkout = w.id; openExId = null; drafts.clear(); }
+
+  const sets = setsOfWorkout(w.id);
+  const plan = new Map(plannedItems(w).map((it) => [it.exercise_id, it]));
+  const order = exerciseOrder(w, sets);
+  const isToday = w.performed_on === isoDate();
+  const settings = getSettings();
+
+  // exercice ouvert par défaut : le premier pas terminé
+  if (!openExId || !order.includes(openExId)) {
+    openExId = order.find((id) => {
+      const target = plan.get(id)?.target_sets || 0;
+      return sets.filter((s) => s.exercise_id === id && !s.is_warmup).length < (target || 1);
+    }) || order[order.length - 1] || null;
+  }
+
+  // records avant cette séance (pour détecter un nouveau record)
+  const prevBest = new Map();
+  db.workout_sets.forEach((s) => {
+    if (s.user_id !== db.me || s.workout_id === w.id || s.is_warmup) return;
+    prevBest.set(s.exercise_id, Math.max(prevBest.get(s.exercise_id) || 0, e1rm(s.weight_kg, s.reps)));
+  });
+
+  const card = (exId, idx) => {
+    const p = plan.get(exId);
+    const done = sets.filter((s) => s.exercise_id === exId);
+    const workCount = done.filter((s) => !s.is_warmup).length;
+    const isOpen = exId === openExId;
+    const target = p ? `${p.target_sets} × ${esc(p.target_reps)}${p.target_weight_kg ? ` · ${fmtNum(p.target_weight_kg, 2)} kg` : ''} · repos ${Math.floor(p.rest_seconds / 60)}:${String(p.rest_seconds % 60).padStart(2, '0')}` : 'Hors programme';
+    const complete = p && workCount >= p.target_sets;
+    let body = '';
+    if (isOpen) {
+      const last = lastPerformance(w.user_id, exId, w.id);
+      const d = drafts.get(exId) || { ...suggestion(w, exId, done, p), warm: false };
+      drafts.set(exId, d);
+      let best = prevBest.get(exId) || 0;
+      body = `
+        ${last ? `<p class="last-time"><span>Dernière fois · ${fmtDay(last.workout.performed_on)}</span>
+          ${last.sets.map((s) => `<b class="${s.is_warmup ? 'warm' : ''}">${fmtNum(s.weight_kg, 2)}×${s.reps}</b>`).join(' ')}</p>` : '<p class="last-time"><span>Première fois sur cet exercice</span></p>'}
+        ${p?.notes ? `<p class="coach-note">📝 ${esc(p.notes)}</p>` : ''}
+        ${done.length ? `<ol class="set-list">${done.map((s, i) => {
+          const est = e1rm(s.weight_kg, s.reps);
+          const pr = !s.is_warmup && est > best && best > 0;
+          if (!s.is_warmup) best = Math.max(best, est);
+          return `<li><button class="set-row" data-edit="${s.id}">
+            <span class="set-n">${s.is_warmup ? 'É' : i + 1 - done.slice(0, i).filter((x) => x.is_warmup).length}</span>
+            <span class="set-val">${fmtNum(s.weight_kg, 2)} kg × ${s.reps}</span>
+            <span class="set-1rm">${pr ? '🏆 ' : ''}${s.is_warmup ? 'échauff.' : `1RM ${round(est)}`}</span></button></li>`;
+        }).join('')}</ol>` : ''}
+        <div class="entry">
+          <div class="stepper" data-field="w">
+            <span class="stepper-label">Charge (kg)</span>
+            <div class="stepper-row">
+              <button class="step" data-delta="-1" aria-label="Moins ${settings.weightStep} kg">−</button>
+              <input class="step-input" type="text" inputmode="decimal" autocomplete="off" value="${toField(d.w)}" aria-label="Charge en kg">
+              <button class="step" data-delta="1" aria-label="Plus ${settings.weightStep} kg">+</button>
+            </div>
+          </div>
+          <div class="stepper" data-field="r">
+            <span class="stepper-label">Répétitions</span>
+            <div class="stepper-row">
+              <button class="step" data-delta="-1" aria-label="Une répétition de moins">−</button>
+              <input class="step-input" type="number" inputmode="numeric" step="1" min="0" value="${d.r}" aria-label="Répétitions">
+              <button class="step" data-delta="1" aria-label="Une répétition de plus">+</button>
+            </div>
+          </div>
+          <label class="chip-toggle"><input type="checkbox" class="warm-toggle" ${d.warm ? 'checked' : ''}><span>Échauffement</span></label>
+          <button class="btn btn-primary btn-xxl validate">${d.warm ? "Valider l'échauffement" : `Valider la série ${workCount + 1}`}</button>
+          ${!done.length && !p ? `<button class="btn-link remove-ex">Retirer cet exercice</button>` : ''}
+        </div>`;
+    }
+    return `<section class="ex-card ${isOpen ? 'open' : ''} ${complete ? 'complete' : ''}" data-ex="${exId}">
+      <button class="ex-head" aria-expanded="${isOpen}">
+        <span class="ex-idx">${complete ? '✔' : idx + 1}</span>
+        <span class="ex-title">${esc(exerciseName(exId))}<small>${target}</small></span>
+        <span class="ex-count">${workCount}${p ? '/' + p.target_sets : ''}</span>
+      </button>
+      ${body}
+    </section>`;
+  };
+
+  const cardio = cardioOf(db.me).filter((c) => c.workout_id === w.id);
+  const elapsed = () => Math.max(0, Math.round((Date.now() - new Date(w.created_at).getTime()) / 60000));
+
+  root.innerHTML = `
+    <header class="page-head head-row session-head">
+      <div>
+        <a class="back" href="#/today">‹ Accueil</a>
+        <h1>${esc(w.split_label || 'Séance')}</h1>
+        <p class="muted small">${isToday ? `<span id="chrono">${elapsed()} min</span> · ` : `${fmtDay(w.performed_on)} · `}${sets.length} série${sets.length > 1 ? 's' : ''}</p>
+      </div>
+    </header>
+    ${order.length ? order.map(card).join('') : `<section class="card empty"><p class="big">Séance libre</p><p class="muted">Ajoute ton premier exercice.</p></section>`}
+    ${cardio.map((c) => `<button class="card cardio-row" data-cardio="${c.id}">🏃 ${esc(CARDIO[c.machine] || c.machine)} · ${fmtNum(c.duration_min)} min${c.distance_km ? ` · ${fmtNum(c.distance_km, 2)} km` : ''}${c.avg_hr ? ` · ${c.avg_hr} bpm` : ''}</button>`).join('')}
+    <div class="row-2">
+      <button class="btn btn-ghost" id="add-ex">＋ Exercice</button>
+      <button class="btn btn-ghost" id="add-cardio">＋ Cardio</button>
+    </div>
+    <button class="btn btn-primary btn-xl" id="finish">Terminer la séance</button>
+    ${!sets.length && !cardio.length ? `<button class="btn-link danger-link" id="abandon">Abandonner cette séance</button>` : ''}
+  `;
+
+  // ---- interactions ----
+  root.querySelectorAll('.ex-head').forEach((b) => b.addEventListener('click', () => {
+    const id = b.closest('.ex-card').dataset.ex;
+    openExId = openExId === id ? '' : id;
+    renderSession(root, w.id);
+    root.querySelector(`[data-ex="${id}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }));
+
+  const openCard = root.querySelector('.ex-card.open');
+  if (openCard) {
+    const exId = openCard.dataset.ex;
+    const d = drafts.get(exId);
+    openCard.querySelectorAll('.stepper').forEach((st) => {
+      const field = st.dataset.field;
+      const input = st.querySelector('input');
+      st.querySelectorAll('.step').forEach((b) => b.addEventListener('click', () => {
+        const step = field === 'w' ? settings.weightStep : 1;
+        const v = Math.max(0, Math.round(((toNum(input.value) || 0) + Number(b.dataset.delta) * step) * 100) / 100);
+        input.value = toField(v); d[field] = v; buzz(10);
+      }));
+      input.addEventListener('input', () => { d[field] = toNum(input.value) ?? 0; });
+      input.addEventListener('focus', () => input.select());
+    });
+    openCard.querySelector('.warm-toggle').addEventListener('change', (e) => {
+      d.warm = e.target.checked; renderSession(root, w.id);
+    });
+    openCard.querySelector('.validate').addEventListener('click', () => {
+      primeAudio();
+      const weight = Number(d.w), reps = Math.round(Number(d.r));
+      if (Number.isNaN(weight)) { toast('Charge invalide (ex. 62,5)', 'error'); return; }
+      if (!(reps > 0)) { toast('Indique le nombre de répétitions', 'error'); return; }
+      if (weight < 0 || weight > 1000) { toast('Charge invalide', 'error'); return; }
+      const done = sets.filter((s) => s.exercise_id === exId);
+      save('workout_sets', {
+        id: uuid(), workout_id: w.id, user_id: db.me, exercise_id: exId,
+        set_number: done.length + 1, reps, weight_kg: weight, is_warmup: !!d.warm,
+        created_at: new Date().toISOString(),
+      });
+      buzz(40);
+      const est = e1rm(weight, reps);
+      const before = Math.max(prevBest.get(exId) || 0, ...done.filter((s) => !s.is_warmup).map((s) => e1rm(s.weight_kg, s.reps)));
+      if (!d.warm && before > 0 && est > before) toast(`🏆 Nouveau record ! 1RM estimé ${round(est)} kg`, 'ok');
+      const p = plan.get(exId);
+      startRest(d.warm ? Math.min(60, p?.rest_seconds || settings.restSeconds) : (p?.rest_seconds || settings.restSeconds));
+      // exercice terminé => on passe au suivant
+      const workDone = done.filter((s) => !s.is_warmup).length + (d.warm ? 0 : 1);
+      if (p && workDone >= p.target_sets) {
+        const next = order.find((id) => id !== exId && sets.filter((s) => s.exercise_id === id && !s.is_warmup).length < (plan.get(id)?.target_sets || 1));
+        if (next) openExId = next;
+      }
+      drafts.delete(exId);
+      renderSession(root, w.id);
+    });
+    openCard.querySelector('.remove-ex')?.addEventListener('click', () => {
+      setExtra(w.id, getExtra(w.id).filter((x) => x !== exId));
+      openExId = null;
+      renderSession(root, w.id);
+    });
+    openCard.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () =>
+      editSet(db.workout_sets.find((s) => s.id === b.dataset.edit), () => renderSession(root, w.id))));
+  }
+
+  root.querySelector('#add-ex').addEventListener('click', () => openExercisePicker({
+    onPick: (ex) => {
+      if (!order.includes(ex.id)) setExtra(w.id, [...getExtra(w.id), ex.id]);
+      openExId = ex.id;
+      renderSession(root, w.id);
+      root.querySelector(`[data-ex="${ex.id}"]`)?.scrollIntoView({ block: 'start' });
+    },
+  }));
+  root.querySelector('#add-cardio').addEventListener('click', () =>
+    openCardioSheet({ workoutId: w.id, onSaved: () => renderSession(root, w.id) }));
+  root.querySelectorAll('[data-cardio]').forEach((b) => b.addEventListener('click', () =>
+    openCardioSheet({ existing: db.cardio_sessions.find((c) => c.id === b.dataset.cardio), onSaved: () => renderSession(root, w.id) })));
+  root.querySelector('#finish').addEventListener('click', () => openFinish(w, isToday ? elapsed() : null));
+  root.querySelector('#abandon')?.addEventListener('click', async () => {
+    if (!(await confirmDialog('Abandonner et supprimer cette séance vide ?', { ok: 'Abandonner', danger: true }))) return;
+    remove('workouts', w.id);
+    localStorage.removeItem(extraKey(w.id));
+    if (activeWorkoutId() === w.id) setActiveWorkout(null);
+    stopTimer();
+    location.hash = '#/today';
+  });
+
+  clearInterval(chronoTimer);
+  if (isToday) chronoTimer = setInterval(() => { const c = document.getElementById('chrono'); if (c) c.textContent = elapsed() + ' min'; }, 30000);
+  if (!wakeLock) keepScreenOn();
+}
+
+// Modifier / supprimer une série déjà validée
+function editSet(s, onDone) {
+  if (!s) return;
+  const sheet = openSheet(`
+    <form class="stack">
+      <h2>${esc(exerciseName(s.exercise_id))}</h2>
+      <div class="row-2">
+        <label class="field">Charge (kg)<input name="w" type="text" inputmode="decimal" autocomplete="off" value="${toField(s.weight_kg)}"></label>
+        <label class="field">Répétitions<input name="r" type="number" inputmode="numeric" min="0" value="${s.reps}"></label>
+      </div>
+      <label class="check"><input type="checkbox" name="warm" ${s.is_warmup ? 'checked' : ''}> Série d'échauffement</label>
+      <button class="btn btn-primary btn-xl">Enregistrer</button>
+      <button type="button" class="btn btn-danger" id="del-set">Supprimer la série</button>
+    </form>`);
+  sheet.el.querySelector('form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const w = toNum(f.get('w')) ?? 0;
+    if (Number.isNaN(w) || w < 0) { toast('Charge invalide (ex. 62,5)', 'error'); return; }
+    save('workout_sets', { id: s.id, weight_kg: w, reps: Math.round(Number(f.get('r') || 0)), is_warmup: f.get('warm') === 'on' });
+    sheet.close(); onDone();
+  });
+  sheet.el.querySelector('#del-set').addEventListener('click', () => {
+    remove('workout_sets', s.id);
+    // renumérote les séries suivantes de cet exercice
+    setsOfWorkout(s.workout_id).filter((x) => x.exercise_id === s.exercise_id)
+      .forEach((x, i) => { if (x.set_number !== i + 1) save('workout_sets', { id: x.id, set_number: i + 1 }); });
+    sheet.close(); onDone();
+  });
+}
+
+// Fin de séance : ressenti (RPE), durée, notes
+function openFinish(w, minutes) {
+  let rpe = w.rpe || null;
+  const sheet = openSheet(`
+    <form class="stack" id="finish-form">
+      <h2>Fin de séance 💪</h2>
+      <fieldset class="field"><legend>Ressenti global (RPE)</legend>
+        <div class="rpe-grid">${Array.from({ length: 10 }, (_, i) => i + 1).map((n) =>
+          `<button type="button" class="rpe-btn rpe-${n}" data-rpe="${n}" aria-pressed="${rpe === n}">${n}</button>`).join('')}</div>
+        <p class="muted small rpe-help">1 = très facile · 7 = dur, 3 reps en réserve · 10 = échec total</p>
+      </fieldset>
+      <div class="row-2">
+        <label class="field">Nom<input name="split_label" maxlength="40" value="${esc(w.split_label || '')}"></label>
+        <label class="field">Durée (min)<input name="duration_min" type="number" inputmode="numeric" min="0" max="600" value="${w.duration_min ?? (minutes && minutes < 600 ? minutes : '')}"></label>
+      </div>
+      <label class="field">Notes<textarea name="notes" rows="3" maxlength="1000" placeholder="Sensations, douleurs, matériel occupé…">${esc(w.notes || '')}</textarea></label>
+      <button class="btn btn-primary btn-xl">Enregistrer la séance</button>
+    </form>`);
+  sheet.el.querySelectorAll('[data-rpe]').forEach((b) => b.addEventListener('click', () => {
+    rpe = Number(b.dataset.rpe);
+    sheet.el.querySelectorAll('[data-rpe]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  }));
+  sheet.el.querySelector('form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const dur = f.get('duration_min');
+    save('workouts', {
+      id: w.id, rpe, duration_min: dur === '' ? null : Math.round(Number(dur)),
+      split_label: f.get('split_label').trim() || w.split_label, notes: f.get('notes').trim() || null,
+    });
+    if (activeWorkoutId() === w.id) setActiveWorkout(null);
+    localStorage.removeItem(extraKey(w.id));
+    stopTimer();
+    sheet.close();
+    toast('Séance enregistrée ✔', 'ok');
+    location.hash = '#/workout/' + w.id;
+  });
+}
+

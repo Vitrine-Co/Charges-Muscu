@@ -562,6 +562,14 @@ body.has-timer .toast { bottom: calc(var(--tabbar-h) + var(--safe-b) + 102px); }
 .plan-list small.advice-inline { color: var(--text); font-weight: 600; }
 .plan-list small.advice-up { color: var(--accent); }
 
+/* ---------- Rappel de séance ---------- */
+.rem-days { display: grid; gap: 8px; }
+.rem-day { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 14px; border-radius: var(--r); background: var(--bg); }
+.rem-day span { min-width: 0; line-height: 1.25; }
+.rem-day input { width: 7.2em; flex: none; min-height: 48px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--surface-2); color: var(--text); font: 700 1.2rem var(--display); color-scheme: dark; }
+details summary { cursor: pointer; padding: 6px 0; font-weight: 600; }
+
 /* ---------- Récap de la semaine ---------- */
 .recap-head { align-items: flex-start; }
 .recap-head h2 { line-height: 1.1; }

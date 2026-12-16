@@ -7,6 +7,7 @@ import { getSettings, setSetting } from '../settings.js';
 import { exportSets, exportCardio, exportBody } from '../export.js';
 import { WEEKDAYS } from '../calc.js';
 import { openImportSheet } from './import.js';
+import { reminderSectionHtml, bindReminder } from '../reminder.js';
 
 let lastCode = null; // dernier code généré (affiché tant qu'on reste sur l'écran)
 
@@ -70,6 +71,8 @@ export function renderProfile(root) {
       <p class="muted">${progSummary(myProg)}</p>
       <a class="btn btn-ghost" href="#/program/me">${myProg ? 'Modifier mon programme' : 'Créer mon programme'}</a>
     </section>
+
+    ${reminderSectionHtml()}
 
     <form id="profile-form" class="card stack">
       <h2>Mes infos</h2>
@@ -194,6 +197,7 @@ export function renderProfile(root) {
     toast(`${n} ligne${n > 1 ? 's' : ''} exportée${n > 1 ? 's' : ''}`, 'ok');
   }));
 
+  bindReminder(root);
   $('#change-pw', root).addEventListener('click', () => openPasswordSheet());
   $('#import-notes', root).addEventListener('click', openImportSheet);
 

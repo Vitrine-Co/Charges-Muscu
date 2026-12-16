@@ -6,6 +6,7 @@ import { e1rm, round, fmtNum, setVolume, isoDate, mondayOf, parseDate, fmtDay, c
 import { currentSubject, subjectChipsHtml, bindSubjectChips } from './people.js';
 import { goalsSectionHtml, bindGoals } from '../goals.js';
 import { statsRecapHtml, bindRecapNav } from '../recap.js';
+import { badgesSectionHtml } from '../badges.js';
 
 // Couleurs des séries, validées (daltonisme + contraste) sur la surface sombre #1c2027.
 // Une couleur suit TOUJOURS la même personne : moi = jaune, l'autre = bleu.
@@ -135,6 +136,7 @@ export function renderStats(root) {
 
     ${statsRecapHtml(uid)}
     ${goalsSectionHtml(uid)}
+    ${badgesSectionHtml(uid)}
 
     <section class="kpis">
       <div class="kpi"><span>${thisMonth}</span><small>séances ce mois</small></div>

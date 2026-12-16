@@ -10,6 +10,7 @@ import { renderSession, leaveSession } from './views/session.js';
 import { renderHistory, renderWorkout } from './views/history.js';
 import { renderStats, leaveStats } from './views/stats.js';
 import { renderMessages, unreadMessages } from './views/messages.js';
+import { watchBadges } from './badges.js';
 import { renderProfile } from './views/profile.js';
 import { renderProgram } from './views/program.js';
 
@@ -146,6 +147,7 @@ async function onSession(session) {
   if (recovering) return;
   unsubs.push(
     on('change', softRerender),
+    watchBadges(),
     on('status', () => { updateStatus(); if (currentName === 'messages' && !db.syncing) softRerender(); }),
     on('change', updateStatus),
     on('notification', (n) => {

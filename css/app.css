@@ -553,3 +553,12 @@ body.has-timer .toast { bottom: calc(var(--tabbar-h) + var(--safe-b) + 102px); }
   .stepper-row { grid-template-columns: 64px 1fr 64px; }
   .item-grid { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* ---------- Import de notes ---------- */
+.imp-session { padding: 14px 0 4px; border-top: 1px solid var(--line); display: grid; gap: 6px; }
+.imp-session h3 { font: 800 1.35rem/1.1 var(--display); text-transform: capitalize; }
+.imp-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.imp-items li { display: grid; gap: 1px; font-weight: 700; }
+.imp-items small { color: var(--muted); font-weight: 500; }
+.imp-notes { padding: 8px 12px; border-radius: var(--r-sm); background: var(--bg); color: var(--muted); font-size: .92rem; }
+#imp-text { font-size: 1rem; }

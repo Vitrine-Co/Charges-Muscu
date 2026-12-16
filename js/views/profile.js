@@ -6,6 +6,7 @@ import { esc, $, toast, withBusy, confirmDialog, openSheet, ROLE_LABEL } from '.
 import { getSettings, setSetting } from '../settings.js';
 import { exportSets, exportCardio, exportBody } from '../export.js';
 import { WEEKDAYS } from '../calc.js';
+import { openImportSheet } from './import.js';
 
 let lastCode = null; // dernier code généré (affiché tant qu'on reste sur l'écran)
 
@@ -100,6 +101,7 @@ export function renderProfile(root) {
         ? `⏳ ${pending} modification${pending > 1 ? 's' : ''} en attente d'envoi${db.online ? '' : ' (hors-ligne)'}`
         : `✔ Tout est synchronisé${db.lastSync ? ` · ${new Date(db.lastSync).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : ''}`}</p>
       <button class="btn btn-ghost" id="sync">Synchroniser maintenant</button>
+      <button class="btn btn-ghost" id="import-notes">Importer des notes de séance</button>
       <h3 class="sub">Exporter en CSV (Excel)</h3>
       ${readableUserIds().length > 1 ? `<label class="field"><span class="sr-only">Données de</span>
         <select id="exp-who">${readableUserIds().map((id) => `<option value="${id}">${id === db.me ? 'Mes données' : 'Données de ' + esc(nameOf(id))}</option>`).join('')}</select></label>` : ''}
@@ -193,6 +195,7 @@ export function renderProfile(root) {
   }));
 
   $('#change-pw', root).addEventListener('click', () => openPasswordSheet());
+  $('#import-notes', root).addEventListener('click', openImportSheet);
 
   $('#logout', root).addEventListener('click', async () => {
     if (pendingCount() && !(await confirmDialog(`${pendingCount()} modification(s) ne sont pas encore envoyées. Elles seront envoyées à ta prochaine connexion sur ce téléphone. Se déconnecter quand même ?`, { ok: 'Se déconnecter' }))) return;

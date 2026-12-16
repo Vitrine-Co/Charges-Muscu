@@ -1,6 +1,7 @@
 // Onglet Historique : liste des séances + détail avec commentaires du coach.
 import { db, save, remove, workoutsOf, cardioOf, setsOfWorkout, setsOf, exerciseName, commentsOf, nameOf } from '../store.js';
 import { esc, toast, confirmDialog, openSheet } from '../ui.js';
+import { openImportSheet } from './import.js';
 import { fmtShort, fmtMonth, fmtNum, setVolume, e1rm, round, computeRecords, uuid, parseDate } from '../calc.js';
 import { currentSubject, subjectChipsHtml, bindSubjectChips } from './people.js';
 import { CARDIO, openCardioSheet } from './today.js';
@@ -55,16 +56,18 @@ export function renderHistory(root) {
   }
 
   root.innerHTML = `
-    <header class="page-head"><h1>Historique</h1></header>
+    <header class="page-head head-row"><h1>Historique</h1>
+      ${uid === db.me ? '<button class="btn btn-ghost btn-sm" id="import-notes">Importer des notes</button>' : ''}</header>
     ${subjectChipsHtml(uid)}
     <div class="segmented" role="tablist">
       ${[['all', 'Tout'], ['muscu', 'Muscu'], ['cardio', 'Cardio']].map(([k, l]) =>
         `<button role="tab" data-filter="${k}" aria-selected="${filter === k}">${l}</button>`).join('')}
     </div>
-    ${html || `<section class="card empty"><p class="big">Aucune séance</p><p class="muted">${uid === db.me ? 'Lance ta première séance depuis l’onglet Séance.' : 'Rien d’enregistré pour le moment.'}</p></section>`}
+    ${html || `<section class="card empty"><p class="big">Aucune séance</p><p class="muted">${uid === db.me ? 'Lance ta première séance depuis l’onglet Séance, ou importe tes anciennes notes avec le bouton en haut.' : 'Rien d’enregistré pour le moment.'}</p></section>`}
   `;
   bindSubjectChips(root, () => renderHistory(root));
   root.querySelectorAll('[data-filter]').forEach((b) => b.addEventListener('click', () => { filter = b.dataset.filter; renderHistory(root); }));
+  root.querySelector('#import-notes')?.addEventListener('click', openImportSheet);
   root.querySelectorAll('[data-cardio]').forEach((b) => b.addEventListener('click', () =>
     openCardioDetail(db.cardio_sessions.find((c) => c.id === b.dataset.cardio), () => renderHistory(root))));
 }

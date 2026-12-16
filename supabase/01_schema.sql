@@ -8,6 +8,9 @@
 -- 0. Nettoyage (permet de relancer le script pendant le développement)
 -- ---------------------------------------------------------------------
 drop trigger if exists on_auth_user_created on auth.users;
+drop table if exists public.messages           cascade;
+drop table if exists public.goals              cascade;
+drop table if exists public.machine_photos     cascade;
 drop table if exists public.notifications      cascade;
 drop table if exists public.comments           cascade;
 drop table if exists public.body_measurements  cascade;

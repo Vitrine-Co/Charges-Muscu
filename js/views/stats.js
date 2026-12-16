@@ -4,6 +4,7 @@ import { db, save, remove, workoutsOf, setsOf, cardioOf, bodyOf, exerciseName, n
 import { esc, openSheet, toast, confirmDialog } from '../ui.js';
 import { e1rm, round, fmtNum, setVolume, isoDate, mondayOf, parseDate, fmtDay, computeRecords, uuid, toNum, toField } from '../calc.js';
 import { currentSubject, subjectChipsHtml, bindSubjectChips } from './people.js';
+import { goalsSectionHtml, bindGoals } from '../goals.js';
 
 // Couleurs des séries, validées (daltonisme + contraste) sur la surface sombre #1c2027.
 // Une couleur suit TOUJOURS la même personne : moi = jaune, l'autre = bleu.
@@ -131,6 +132,8 @@ export function renderStats(root) {
     ${canCompare ? `<label class="switch-row"><span>Comparer avec ${esc(labelOf(other))}</span>
       <input type="checkbox" role="switch" id="cmp" ${cmp ? 'checked' : ''}><span class="switch" aria-hidden="true"></span></label>` : ''}
 
+    ${goalsSectionHtml(uid)}
+
     <section class="kpis">
       <div class="kpi"><span>${thisMonth}</span><small>séances ce mois</small></div>
       <div class="kpi"><span>${fmtNum(perWeek, 1)}</span><small>séances / sem.</small></div>
@@ -187,6 +190,7 @@ export function renderStats(root) {
   `;
 
   bindSubjectChips(root, () => renderStats(root));
+  bindGoals(root, uid, () => renderStats(root));
   root.querySelector('#cmp')?.addEventListener('change', (e) => { compare = e.target.checked; renderStats(root); });
   root.querySelector('#ex-select')?.addEventListener('change', (e) => { selectedEx = e.target.value; renderStats(root); });
   root.querySelector('#add-body')?.addEventListener('click', () => openBodySheet(null, () => renderStats(root)));

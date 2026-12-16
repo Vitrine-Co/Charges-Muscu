@@ -5,6 +5,7 @@ import { state } from '../state.js';
 import { esc, fmtDateLong, openSheet, toast, confirmDialog } from '../ui.js';
 import { thumb } from '../exo-img.js';
 import { advise, ADVICE_ICON } from '../progression.js';
+import { goalsOf, progressOf, goalCardHtml, bindGoals } from '../goals.js';
 import { isoDate, isoWeekday, WEEKDAYS, mondayOf, uuid, fmtNum, fmtShort, setVolume, parseDate, toNum, toField } from '../calc.js';
 import { createDefaultProgram } from './program.js';
 import { activeWorkoutId, setActiveWorkout } from './session.js';
@@ -121,6 +122,10 @@ export function renderToday(root) {
 
   const todayCardio = myC.filter((c) => c.performed_on === todayStr);
 
+  // Objectifs en cours (les plus proches de l'échéance d'abord)
+  const myGoals = goalsOf(me).filter((g) => !progressOf(g).done)
+    .sort((a, b) => (a.deadline || '9').localeCompare(b.deadline || '9')).slice(0, 3);
+
   root.innerHTML = `
     <header class="page-head head-row">
       <div><p class="eyebrow">${esc(fmtDateLong())}</p>
@@ -136,6 +141,10 @@ export function renderToday(root) {
       <div class="row-between"><h2>Cette semaine</h2><span class="muted small">${fmtNum(weekVolume / 1000, 2)} t soulevées</span></div>
       <ol class="week-strip">${week}</ol>
     </section>
+    ${myGoals.length ? `<section class="card stack-tight">
+      <div class="row-between"><h2>Objectifs</h2><a class="muted small" href="#/stats">Tout voir</a></div>
+      <ul class="goal-list">${myGoals.map((g) => goalCardHtml(g, { compact: true })).join('')}</ul>
+    </section>` : ''}
     <section class="stack-tight">
       <button class="btn btn-ghost btn-xl" id="cardio">＋ Ajouter du cardio</button>
       ${todayCardio.map((c) => `<p class="muted small center">Aujourd'hui : ${esc(CARDIO[c.machine] || c.machine)} · ${fmtNum(c.duration_min)} min${c.distance_km ? ` · ${fmtNum(c.distance_km, 2)} km` : ''}</p>`).join('')}
@@ -143,6 +152,7 @@ export function renderToday(root) {
     ${peers ? `<section class="stack-tight"><h2 class="section-title">Dernière séance</h2>${peers}</section>` : ''}
   `;
 
+  bindGoals(root, me, () => renderToday(root));
   root.querySelectorAll('[data-start]').forEach((b) => b.addEventListener('click', () => {
     const d = prog.days.find((x) => x.id === b.dataset.start);
     startWorkout({ label: d.label, programDayId: d.id });

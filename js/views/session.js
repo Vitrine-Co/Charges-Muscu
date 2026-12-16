@@ -4,6 +4,7 @@ import { db, save, remove, setsOfWorkout, exerciseName, lastPerformance, cardioO
 import { esc, openSheet, toast, confirmDialog, buzz } from '../ui.js';
 import { photoStrip, thumb } from '../exo-img.js';
 import { advise, ADVICE_ICON } from '../progression.js';
+import { goalsOf, progressOf, goalTitle } from '../goals.js';
 import { uuid, e1rm, fmtNum, fmtDay, round, isoDate, toNum, toField } from '../calc.js';
 import { getSettings } from '../settings.js';
 import { startRest, primeAudio, stop as stopTimer } from '../timer.js';
@@ -208,6 +209,7 @@ export function renderSession(root, workoutId) {
       if (!(reps > 0)) { toast('Indique le nombre de répétitions', 'error'); return; }
       if (weight < 0 || weight > 1000) { toast('Charge invalide', 'error'); return; }
       const done = sets.filter((s) => s.exercise_id === exId);
+      const goalsBefore = goalsOf(db.me).filter((g) => g.kind === 'charge' && g.exercise_id === exId && !progressOf(g).done);
       save('workout_sets', {
         id: uuid(), workout_id: w.id, user_id: db.me, exercise_id: exId,
         set_number: done.length + 1, reps, weight_kg: weight, is_warmup: !!d.warm,
@@ -216,7 +218,9 @@ export function renderSession(root, workoutId) {
       buzz(40);
       const est = e1rm(weight, reps);
       const before = Math.max(prevBest.get(exId) || 0, ...done.filter((s) => !s.is_warmup).map((s) => e1rm(s.weight_kg, s.reps)));
-      if (!d.warm && before > 0 && est > before) toast(`🏆 Nouveau record ! 1RM estimé ${round(est)} kg`, 'ok');
+      const reached = goalsBefore.find((g) => progressOf(g).done);
+      if (reached) toast(`🎉 Objectif atteint : ${goalTitle(reached)} ${fmtNum(reached.target_value, 2)} kg !`, 'ok');
+      else if (!d.warm && before > 0 && est > before) toast(`🏆 Nouveau record ! 1RM estimé ${round(est)} kg`, 'ok');
       const p = plan.get(exId);
       startRest(d.warm ? Math.min(60, p?.rest_seconds || settings.restSeconds) : (p?.rest_seconds || settings.restSeconds));
       // exercice terminé => on passe au suivant

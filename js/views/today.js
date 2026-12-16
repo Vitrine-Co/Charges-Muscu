@@ -243,15 +243,19 @@ function timeAgo(iso) {
   return new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
 }
 
+const notifHref = (n) => (n.workout_id ? `#/workout/${n.workout_id}`
+  : n.kind === 'message' && n.actor_id ? `#/messages/${n.actor_id}`
+  : n.kind === 'goal' ? '#/stats' : n.kind === 'program' ? '#/program/me' : '');
+
 export function openNotifications(onClose) {
   const items = db.notifications.slice(0, 50);
   const sheet = openSheet(`
     <h2>Notifications</h2>
     ${items.length ? `<ul class="notif-list">${items.map((n) => `
       <li class="${n.read_at ? '' : 'unread'}">
-        ${n.workout_id ? `<a href="#/workout/${n.workout_id}">` : '<div>'}
+        ${notifHref(n) ? `<a href="${notifHref(n)}">` : '<div>'}
           <span>${esc(n.message)}</span><small class="muted">${timeAgo(n.created_at)}</small>
-        ${n.workout_id ? '</a>' : '</div>'}
+        ${notifHref(n) ? '</a>' : '</div>'}
       </li>`).join('')}</ul>` : '<p class="muted">Rien pour le moment.</p>'}
   `, { onClose });
   sheet.el.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => sheet.close()));

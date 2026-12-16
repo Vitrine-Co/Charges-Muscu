@@ -1,7 +1,7 @@
 // Service worker : garde une copie de l'appli sur le téléphone pour qu'elle
 // s'ouvre sans réseau. Les DONNÉES, elles, sont gérées par js/store.js (IndexedDB).
 // 👉 Après chaque mise en ligne d'une nouvelle version, change le numéro ci-dessous.
-const VERSION = 'charge-v15';
+const VERSION = 'charge-v16';
 
 const APP_FILES = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
@@ -10,7 +10,7 @@ const APP_FILES = [
   './js/calc.js', './js/ui.js', './js/settings.js', './js/timer.js', './js/picker.js', './js/export.js',
   './js/views/auth.js', './js/views/today.js', './js/views/session.js', './js/views/history.js',
   './js/views/stats.js', './js/views/profile.js', './installation.html', './js/views/program.js', './js/views/people.js',
-  './js/exo-img.js', './js/exo-photos.js', './js/notes-parser.js', './js/views/import.js', './js/progression.js', './js/loads.js', './js/goals.js', './js/recap.js', './js/reminder.js',
+  './js/exo-img.js', './js/exo-photos.js', './js/notes-parser.js', './js/views/import.js', './js/progression.js', './js/loads.js', './js/goals.js', './js/recap.js', './js/reminder.js', './js/views/messages.js',
   './vendor/fonts/bigshoulders.woff2', './vendor/fonts/barlow-400.woff2', './vendor/fonts/barlow-500.woff2',
   './vendor/fonts/barlow-600.woff2', './vendor/fonts/barlow-700.woff2',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png',

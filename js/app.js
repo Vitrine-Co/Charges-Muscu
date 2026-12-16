@@ -9,6 +9,7 @@ import { renderToday } from './views/today.js';
 import { renderSession, leaveSession } from './views/session.js';
 import { renderHistory, renderWorkout } from './views/history.js';
 import { renderStats, leaveStats } from './views/stats.js';
+import { renderMessages, unreadMessages } from './views/messages.js';
 import { renderProfile } from './views/profile.js';
 import { renderProgram } from './views/program.js';
 
@@ -19,10 +20,11 @@ const TABS = {
   today:   { label: 'Séance',     icon: '<path d="M6.5 6.5v11M17.5 6.5v11M3 9v6M21 9v6M6.5 12h11"/>' },
   history: { label: 'Historique', icon: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>' },
   stats:   { label: 'Stats',      icon: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>' },
+  messages: { label: 'Messages',  icon: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.2-4.6A8 8 0 1 1 21 12z"/>' },
   profile: { label: 'Profil',     icon: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>' },
 };
 
-// Toutes les pages : #/today, #/session/<id>, #/history, #/workout/<id>, #/stats, #/profile, #/program/<id>
+// Toutes les pages : #/today, #/session/<id>, #/history, #/workout/<id>, #/stats, #/profile, #/program/<id>, #/messages/<id>
 const ROUTES = {
   today:   { tab: 'today',   render: (v) => renderToday(v) },
   session: { tab: 'today',   render: (v, id) => renderSession(v, id), live: false },
@@ -30,6 +32,7 @@ const ROUTES = {
   workout: { tab: 'history', render: (v, id) => renderWorkout(v, id) },
   stats:   { tab: 'stats',   render: (v) => renderStats(v) },
   profile: { tab: 'profile', render: (v) => renderProfile(v) },
+  messages: { tab: 'messages', render: (v, id) => renderMessages(v, id) },
   program: { tab: 'profile', render: (v, id) => renderProgram(v, id), live: false },
 };
 
@@ -75,6 +78,8 @@ window.addEventListener('hashchange', () => {
   renderRoute();
 });
 
+const unreadMessageNotifs = () => db.notifications.filter((x) => !x.read_at && x.kind === 'message').length;
+
 // ---------- Mise à jour automatique quand les données changent ----------
 let rerenderTimer;
 function softRerender() {
@@ -91,8 +96,11 @@ function softRerender() {
 
 function updateBadges() {
   const n = unreadCount();
+  const m = unreadMessages();
   const dot = $('.tabbar [data-route="today"] .tab-dot');
-  if (dot) dot.hidden = !n;
+  if (dot) dot.hidden = !(n - unreadMessageNotifs());
+  const mdot = $('.tabbar [data-route="messages"] .tab-dot');
+  if (mdot) mdot.hidden = !m;
 }
 
 function updateStatus() {
@@ -138,7 +146,7 @@ async function onSession(session) {
   if (recovering) return;
   unsubs.push(
     on('change', softRerender),
-    on('status', updateStatus),
+    on('status', () => { updateStatus(); if (currentName === 'messages' && !db.syncing) softRerender(); }),
     on('change', updateStatus),
     on('notification', (n) => {
       toast('🔔 ' + n.message);

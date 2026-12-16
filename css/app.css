@@ -180,7 +180,7 @@ input::placeholder, textarea::placeholder { color: #737b88; }
 .tabbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
   height: calc(var(--tabbar-h) + var(--safe-b)); padding-bottom: var(--safe-b);
-  display: grid; grid-template-columns: repeat(4, 1fr);
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
   background: rgba(20, 23, 28, .96); backdrop-filter: blur(12px);
   border-top: 1px solid var(--line);
 }
@@ -561,6 +561,34 @@ body.has-timer .toast { bottom: calc(var(--tabbar-h) + var(--safe-b) + 102px); }
 .advice-down { box-shadow: inset 4px 0 0 var(--danger); }
 .plan-list small.advice-inline { color: var(--text); font-weight: 600; }
 .plan-list small.advice-up { color: var(--accent); }
+
+/* ---------- Messagerie ---------- */
+.chat-head { display: flex; align-items: center; gap: 12px; margin: 4px 0 16px; }
+.chat-title { font-size: 2.2rem; line-height: 1; margin: 0; }
+.chat-head p { margin: 2px 0 0; }
+.chat { list-style: none; margin: 0; padding: 0 0 92px; display: flex; flex-direction: column; gap: 6px; }
+.chat-day { align-self: center; margin: 12px 0 4px; padding: 4px 12px; border-radius: 999px; background: var(--surface); color: var(--muted); font-size: .82rem; font-weight: 600; }
+.chat-day::first-letter { text-transform: uppercase; }
+.bubble { max-width: 82%; }
+.bubble.mine { align-self: flex-end; }
+.bubble.theirs { align-self: flex-start; }
+.bubble > div, .bubble-btn { display: block; width: 100%; text-align: left; padding: 10px 14px 8px; border-radius: 18px; border: 0; font: inherit; color: var(--text); }
+.bubble.mine .bubble-btn { background: var(--accent-soft); border-bottom-right-radius: 6px; cursor: pointer; }
+.bubble.theirs > div { background: var(--surface-2); border-bottom-left-radius: 6px; }
+.bubble.theirs.is-coach > div { background: var(--coach-soft); }
+.bubble p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.4; }
+.bubble small { display: block; margin-top: 4px; color: var(--muted); font-size: .75rem; font-weight: 600; text-align: right; }
+.chat-form {
+  position: fixed; left: 0; right: 0; bottom: calc(var(--tabbar-h) + var(--safe-b)); z-index: 9;
+  display: flex; align-items: flex-end; gap: 8px; padding: 10px 12px;
+  background: rgba(20, 23, 28, .97); border-top: 1px solid var(--line);
+}
+.chat-form textarea { flex: 1; min-width: 0; min-height: 48px; max-height: 160px; resize: none; padding: 12px 14px; border-radius: 24px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; line-height: 1.35; }
+.chat-send { flex: none; width: 52px; min-width: 52px; height: 48px; min-height: 48px; padding: 0; border-radius: 50%; }
+.chat-send svg { width: 22px; height: 22px; fill: currentColor; }
+.badge-count.static { position: static; }
+.peer-main { min-width: 0; }
 
 /* ---------- Crans des machines ---------- */
 .mach-btn { margin-left: 6px; padding: 4px 10px; min-height: 32px; border-radius: 999px; border: 1px solid var(--line);

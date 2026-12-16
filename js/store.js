@@ -373,6 +373,9 @@ export function linkedPeople() {
 }
 
 // ---------- Actions qui exigent le réseau ------------------------------
+// Sauvegarde le cache et rafraîchit l'écran après une modification locale non synchronisée par la file
+export function persistNow() { persistCache(); emit('change', { local: true }); }
+
 export async function markNotificationsRead() {
   const now = new Date().toISOString();
   db.notifications.forEach((n) => { if (!n.read_at) n.read_at = now; });

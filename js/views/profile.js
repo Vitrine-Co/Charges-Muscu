@@ -89,8 +89,9 @@ export function renderProfile(root) {
       <h2>Réglages</h2>
       <label class="field">Repos par défaut
         <select id="set-rest">${[45, 60, 75, 90, 120, 150, 180, 240].map((v) => `<option value="${v}" ${s.restSeconds === v ? 'selected' : ''}>${Math.floor(v / 60)} min ${String(v % 60).padStart(2, '0')}</option>`).join('')}</select></label>
-      <label class="field">Pas des boutons de charge
-        <select id="set-step">${[0.5, 1, 1.25, 2, 2.5, 5].map((v) => `<option value="${v}" ${s.weightStep === v ? 'selected' : ''}>${String(v).replace('.', ',')} kg</option>`).join('')}</select></label>
+      <label class="field">Pas de charge par défaut (barres, Smith…)
+        <select id="set-step">${[0.5, 1, 1.25, 2, 2.5, 5].map((v) => `<option value="${v}" ${s.weightStep === v ? 'selected' : ''}>${String(v).replace('.', ',')} kg</option>`).join('')}</select>
+        <small class="muted">Les machines ont leurs propres crans : règle-les pendant la séance avec ⚙ à côté de « Charge ».</small></label>
       <label class="switch-row"><span>Bip à la fin du repos</span>
         <input type="checkbox" role="switch" id="set-sound" ${s.sound ? 'checked' : ''}><span class="switch" aria-hidden="true"></span></label>
       ${notifState === 'unsupported' ? '' : notifState === 'granted'

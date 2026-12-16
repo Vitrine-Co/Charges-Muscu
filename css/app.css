@@ -562,6 +562,11 @@ body.has-timer .toast { bottom: calc(var(--tabbar-h) + var(--safe-b) + 102px); }
 .plan-list small.advice-inline { color: var(--text); font-weight: 600; }
 .plan-list small.advice-up { color: var(--accent); }
 
+/* ---------- Crans des machines ---------- */
+.mach-btn { margin-left: 6px; padding: 4px 10px; min-height: 32px; border-radius: 999px; border: 1px solid var(--line);
+  background: var(--surface-2); color: var(--muted); font-family: inherit; font-weight: 600; font-size: .82rem; cursor: pointer; vertical-align: middle; }
+.mach-preview { margin: 0; padding: 10px 12px; border-radius: var(--r); background: var(--bg); font-weight: 600; overflow-wrap: anywhere; }
+
 /* ---------- Rappel de séance ---------- */
 .rem-days { display: grid; gap: 8px; }
 .rem-day { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 14px; border-radius: var(--r); background: var(--bg); }

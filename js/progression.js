@@ -3,7 +3,7 @@
 //  - séries faites mais pas toutes en haut de la fourchette       -> même charge, une rép de plus
 //  - séries ratées (sous le bas de la fourchette)                 -> même charge ; ratée 2 fois de suite -> on baisse de ~10 %
 import { db, lastPerformance } from './store.js';
-import { adjust, progressStep } from './loads.js';
+import { adjust, progressUp, snap } from './loads.js';
 import { fmtNum } from './calc.js';
 
 // « 8-10 » -> { min: 8, max: 10 } ; « 12 » -> { min: 12, max: 12 }
@@ -69,7 +69,7 @@ export function advise(uid, exId, plan, excludeWorkoutId) {
     return { w: 0, r, kind: 'reps', text: `La dernière fois : ${done}. Vise ${r} répétitions par série.` };
   }
   if (v.kind === 'up') {
-    const w = adjust(exId, v.top, +1);
+    const w = progressUp(exId, v.top);
     return { w, r: range.min, kind: 'up', text: `Réussi la dernière fois (${done}). Monte à ${kg(w)}, vise ${range.min} répétitions.` };
   }
   if (v.kind === 'keep') {
@@ -82,8 +82,9 @@ export function advise(uid, exId, plan, excludeWorkoutId) {
   if (prevWork.length) {
     const pv = verdict(prevWork, range, targetSets);
     if (pv.kind === 'fail' && pv.top === v.top) {
-      const step = progressStep(exId);
-      const w = Math.max(step, Math.round((v.top * 0.9) / step) * step);
+      let w = snap(exId, v.top * 0.9);
+      if (w >= v.top) w = adjust(exId, v.top, -1);
+      if (w <= 0) w = adjust(exId, 0, +1);
       return { w, r: range.min, kind: 'down', text: `Bloqué 2 fois à ${kg(v.top)}. Redescends à ${kg(w)} pour repartir proprement.` };
     }
   }

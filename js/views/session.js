@@ -4,6 +4,7 @@ import { db, save, remove, setsOfWorkout, exerciseName, lastPerformance, cardioO
 import { esc, openSheet, toast, confirmDialog, buzz } from '../ui.js';
 import { photoStrip, thumb } from '../exo-img.js';
 import { advise, ADVICE_ICON } from '../progression.js';
+import { adjust, stepLabel, openMachineSheet } from '../loads.js';
 import { goalsOf, progressOf, goalTitle } from '../goals.js';
 import { uuid, e1rm, fmtNum, fmtDay, round, isoDate, toNum, toField } from '../calc.js';
 import { getSettings } from '../settings.js';
@@ -125,11 +126,11 @@ export function renderSession(root, workoutId) {
         }).join('')}</ol>` : ''}
         <div class="entry">
           <div class="stepper" data-field="w">
-            <span class="stepper-label">Charge (kg)</span>
+            <span class="stepper-label">Charge (kg) <button type="button" class="mach-btn" data-machine="${exId}" aria-label="Régler les crans de la machine">⚙ ${esc(stepLabel(exId))}</button></span>
             <div class="stepper-row">
-              <button class="step" data-delta="-1" aria-label="Moins ${settings.weightStep} kg">−</button>
+              <button class="step" data-delta="-1" aria-label="Charge précédente">−</button>
               <input class="step-input" type="text" inputmode="decimal" autocomplete="off" value="${toField(d.w)}" aria-label="Charge en kg">
-              <button class="step" data-delta="1" aria-label="Plus ${settings.weightStep} kg">+</button>
+              <button class="step" data-delta="1" aria-label="Charge suivante">+</button>
             </div>
           </div>
           <div class="stepper" data-field="r">
@@ -192,13 +193,14 @@ export function renderSession(root, workoutId) {
       const field = st.dataset.field;
       const input = st.querySelector('input');
       st.querySelectorAll('.step').forEach((b) => b.addEventListener('click', () => {
-        const step = field === 'w' ? settings.weightStep : 1;
-        const v = Math.max(0, Math.round(((toNum(input.value) || 0) + Number(b.dataset.delta) * step) * 100) / 100);
+        const cur = toNum(input.value) || 0, dir = Number(b.dataset.delta);
+        const v = field === 'w' ? adjust(exId, cur, dir) : Math.max(0, cur + dir);
         input.value = toField(v); d[field] = v; buzz(10);
       }));
       input.addEventListener('input', () => { d[field] = toNum(input.value) ?? 0; });
       input.addEventListener('focus', () => input.select());
     });
+    openCard.querySelector('[data-machine]')?.addEventListener('click', () => openMachineSheet(exId, { onSaved: () => renderSession(root, w.id) }));
     openCard.querySelector('.warm-toggle').addEventListener('change', (e) => {
       d.warm = e.target.checked; renderSession(root, w.id);
     });

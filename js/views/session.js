@@ -3,6 +3,7 @@
 import { db, save, remove, setsOfWorkout, exerciseName, lastPerformance, cardioOf } from '../store.js';
 import { esc, openSheet, toast, confirmDialog, buzz } from '../ui.js';
 import { photoStrip, thumb } from '../exo-img.js';
+import { advise, ADVICE_ICON } from '../progression.js';
 import { uuid, e1rm, fmtNum, fmtDay, round, isoDate, toNum, toField } from '../calc.js';
 import { getSettings } from '../settings.js';
 import { startRest, primeAudio, stop as stopTimer } from '../timer.js';
@@ -49,13 +50,8 @@ function suggestion(w, exId, doneSets, plan) {
     const l = doneSets[doneSets.length - 1];
     return { w: Number(l.weight_kg), r: l.reps };
   }
-  const last = lastPerformance(w.user_id, exId, w.id);
-  if (last) {
-    const work = last.sets.filter((s) => !s.is_warmup);
-    const s = work[0] || last.sets[0];
-    return { w: Number(s.weight_kg), r: s.reps };
-  }
-  return { w: Number(plan?.target_weight_kg || 0), r: parseInt(plan?.target_reps, 10) || 10 };
+  const a = advise(w.user_id, exId, plan, w.id);
+  return { w: a.w, r: a.r };
 }
 
 async function keepScreenOn() {
@@ -113,6 +109,7 @@ export function renderSession(root, workoutId) {
       let best = prevBest.get(exId) || 0;
       body = `
         ${photoStrip(exId, w.user_id)}
+        ${!done.length ? (() => { const a = advise(w.user_id, exId, p, w.id); return `<p class="advice advice-${a.kind}"><span aria-hidden="true">${ADVICE_ICON[a.kind]}</span> ${esc(a.text)}</p>`; })() : ''}
         ${last ? `<p class="last-time"><span>Dernière fois, ${fmtDay(last.workout.performed_on)}</span>
           ${last.sets.map((s) => `<b class="${s.is_warmup ? 'warm' : ''}">${fmtNum(s.weight_kg, 2)}×${s.reps}</b>`).join(' ')}</p>` : '<p class="last-time"><span>Première fois sur cet exercice</span></p>'}
         ${p?.notes ? `<p class="coach-note">📝 ${esc(p.notes)}</p>` : ''}

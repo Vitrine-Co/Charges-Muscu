@@ -4,6 +4,7 @@ import { db, save, remove, programOf, workoutsOf, cardioOf, setsOfWorkout, exerc
 import { state } from '../state.js';
 import { esc, fmtDateLong, openSheet, toast, confirmDialog } from '../ui.js';
 import { thumb } from '../exo-img.js';
+import { advise, ADVICE_ICON } from '../progression.js';
 import { isoDate, isoWeekday, WEEKDAYS, mondayOf, uuid, fmtNum, fmtShort, setVolume, parseDate, toNum, toField } from '../calc.js';
 import { createDefaultProgram } from './program.js';
 import { activeWorkoutId, setActiveWorkout } from './session.js';
@@ -20,6 +21,14 @@ export function startWorkout({ label = 'Séance libre', programDayId = null } = 
 
 const fmtTarget = (it) =>
   `${it.target_sets} × ${esc(it.target_reps)}${it.target_weight_kg ? ` · ${fmtNum(it.target_weight_kg, 2)} kg` : ''}`;
+
+// Charge conseillée pour la séance du jour (en jaune si on monte)
+function adviceLine(it) {
+  const a = advise(db.me, it.exercise_id, it);
+  if (a.kind === 'first') return '';
+  const what = a.w ? `${fmtNum(a.w, 2)} kg × ${a.r}` : `${a.r} répétitions`;
+  return `<small class="advice-inline advice-${a.kind}">${ADVICE_ICON[a.kind]} Conseil : ${what}</small>`;
+}
 
 export function renderToday(root) {
   const me = db.me;
@@ -48,7 +57,7 @@ export function renderToday(root) {
         <h2 class="hero-title">${esc(day.label)}</h2>
         ${day.items.length ? `<ol class="plan-list">${day.items.map((it) => `
           <li><button class="plan-pic" data-photo="${it.exercise_id}" aria-label="Photos : ${esc(exerciseName(it.exercise_id))}">${thumb(it.exercise_id)}</button>
-            <span>${esc(exerciseName(it.exercise_id))}<small>${fmtTarget(it)}</small></span></li>`).join('')}</ol>`
+            <span>${esc(exerciseName(it.exercise_id))}<small>${fmtTarget(it)}</small>${adviceLine(it)}</span></li>`).join('')}</ol>`
           : '<p class="muted">Aucun exercice prévu pour ce jour.</p>'}
         ${doneToday.length ? `<p class="ok-line">✔ Déjà une séance enregistrée aujourd'hui</p>` : ''}
         <button class="btn btn-primary btn-xl" data-start="${day.id}">Commencer la séance</button>

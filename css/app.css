@@ -555,6 +555,13 @@ body.has-timer .toast { bottom: calc(var(--tabbar-h) + var(--safe-b) + 102px); }
   .item-grid { grid-template-columns: repeat(2, 1fr); }
 }
 
+/* ---------- Charge conseillée ---------- */
+.advice { margin: 0 16px 10px; padding: 10px 12px; border-radius: var(--r); background: var(--surface-2); font-weight: 600; line-height: 1.35; }
+.advice-up { background: var(--accent-soft); color: #ffe68a; }
+.advice-down { box-shadow: inset 4px 0 0 var(--danger); }
+.plan-list small.advice-inline { color: var(--text); font-weight: 600; }
+.plan-list small.advice-up { color: var(--accent); }
+
 /* ---------- Import de notes ---------- */
 .imp-session { padding: 14px 0 4px; border-top: 1px solid var(--line); display: grid; gap: 6px; }
 .imp-session h3 { font: 800 1.35rem/1.1 var(--display); text-transform: capitalize; }

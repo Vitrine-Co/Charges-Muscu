@@ -6,6 +6,7 @@ import { esc, fmtDateLong, openSheet, toast, confirmDialog } from '../ui.js';
 import { thumb } from '../exo-img.js';
 import { advise, ADVICE_ICON } from '../progression.js';
 import { goalsOf, progressOf, goalCardHtml, bindGoals } from '../goals.js';
+import { todayRecapsHtml, bindRecapClose } from '../recap.js';
 import { isoDate, isoWeekday, WEEKDAYS, mondayOf, uuid, fmtNum, fmtShort, setVolume, parseDate, toNum, toField } from '../calc.js';
 import { createDefaultProgram } from './program.js';
 import { activeWorkoutId, setActiveWorkout } from './session.js';
@@ -137,6 +138,7 @@ export function renderToday(root) {
     </header>
     ${main}
     ${alt}
+    ${todayRecapsHtml()}
     <section class="card">
       <div class="row-between"><h2>Cette semaine</h2><span class="muted small">${fmtNum(weekVolume / 1000, 2)} t soulevées</span></div>
       <ol class="week-strip">${week}</ol>
@@ -153,6 +155,7 @@ export function renderToday(root) {
   `;
 
   bindGoals(root, me, () => renderToday(root));
+  bindRecapClose(root, () => renderToday(root));
   root.querySelectorAll('[data-start]').forEach((b) => b.addEventListener('click', () => {
     const d = prog.days.find((x) => x.id === b.dataset.start);
     startWorkout({ label: d.label, programDayId: d.id });

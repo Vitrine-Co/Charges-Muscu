@@ -73,6 +73,7 @@ export async function wipeLocal() {
 
 export async function clearStore() {
   stopBackgroundSync();
+  lastStamp = null;
   if (db.me) await Promise.all([idb.del('cache:' + db.me)]).catch(() => {});
   // la file d'attente est gardée : rien n'est perdu si on se reconnecte
   db.me = null;
@@ -219,7 +220,10 @@ export function readableUserIds() {
 
 let refreshing = null;
 let queued = null;
-export function refresh() {
+// quick : on demande d'abord l'empreinte des données au serveur (quelques octets)
+// et on ne recharge tout que si elle a changé depuis la dernière fois.
+let lastStamp = null;
+export function refresh({ quick = false } = {}) {
   // déjà en cours ? on en relance un juste après (les données ont pu changer entre-temps)
   if (refreshing) {
     queued = queued || refreshing.then(() => { queued = null; return refresh(); });
@@ -229,6 +233,13 @@ export function refresh() {
     try {
       await flush();
       if (db.outbox.length) return false; // encore hors-ligne
+      let stamp = null;
+      if (db.v5) {
+        const r = await supa.rpc('sync_stamp');
+        if (r.error && isNetworkError({ status: r.status, error: r.error })) throw Object.assign(r.error, { status: r.status });
+        stamp = r.error ? null : r.data;
+        if (quick && stamp && stamp === lastStamp) { setOnline(true); return true; }
+      }
       setSyncing(true);
       const [{ data: links, error: e1, status: s1 }, { data: profiles, error: e2 }] = await Promise.all([
         supa.from('links').select('*'),
@@ -272,6 +283,7 @@ export function refresh() {
         notifications: notifs.data || db.notifications,
         lastSync: new Date().toISOString(),
       });
+      lastStamp = stamp;
       // ré-applique ce qui aurait été saisi pendant le rechargement
       db.outbox.forEach(applyLocal);
       persistCache();
@@ -294,7 +306,7 @@ export function refresh() {
 let channel, pollTimer;
 const onOnline = () => { setOnline(true); refresh(); };
 const onOffline = () => setOnline(false);
-const onVisible = () => { if (document.visibilityState === 'visible') refresh(); };
+const onVisible = () => { if (document.visibilityState === 'visible') refresh({ quick: true }); };
 
 function startBackgroundSync() {
   window.addEventListener('online', onOnline);
@@ -302,8 +314,8 @@ function startBackgroundSync() {
   document.addEventListener('visibilitychange', onVisible);
   clearInterval(pollTimer);
   pollTimer = setInterval(() => {
-    if (document.visibilityState === 'visible') db.outbox.length ? flush() : refresh();
-  }, 90_000);
+    if (document.visibilityState === 'visible') db.outbox.length ? flush() : refresh({ quick: true });
+  }, 60_000);
   try {
     channel = supa.channel('notif-' + db.me)
       .on('postgres_changes',

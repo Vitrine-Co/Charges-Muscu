@@ -144,3 +144,33 @@ begin
 end $$;
 revoke all on function public.delete_my_account() from public, anon;
 grant execute on function public.delete_my_account() to authenticated;
+
+-- =====================================================================
+-- 6. Synchro légère (étape 9) : l'appli demande une « empreinte » de ses données
+--    et ne recharge tout que si elle a changé.
+-- =====================================================================
+do $$ declare t text; begin
+  foreach t in array array['profiles','links','exercises','program_days','program_exercises','comments','messages','notifications'] loop
+    if to_regclass('public.' || t) is not null then
+      execute format('alter table public.%I add column if not exists updated_at timestamptz not null default now()', t);
+      execute format('drop trigger if exists trg_touch_%s on public.%I', t, t);
+      execute format('create trigger trg_touch_%s before update on public.%I for each row execute function public.touch_updated_at()', t, t);
+    end if;
+  end loop;
+end $$;
+
+-- Empreinte de tout ce que l'utilisateur peut lire (les règles d'accès s'appliquent : security invoker)
+create or replace function public.sync_stamp() returns text
+language plpgsql stable security invoker set search_path = public as $$
+declare t text; v text; acc text := '';
+begin
+  foreach t in array array['profiles','links','exercises','programs','program_days','program_exercises','workouts',
+      'workout_sets','cardio_sessions','body_measurements','comments','notifications','goals','messages','machine_photos'] loop
+    if to_regclass('public.' || t) is not null then
+      execute format('select count(*) || ''/'' || coalesce(max(updated_at)::text, '''') from public.%I', t) into v;
+      acc := acc || t || '=' || v || ';';
+    end if;
+  end loop;
+  return md5(acc);
+end $$;
+grant execute on function public.sync_stamp() to authenticated;

@@ -562,6 +562,19 @@ body.has-timer .toast { bottom: calc(var(--tabbar-h) + var(--safe-b) + 102px); }
 .plan-list small.advice-inline { color: var(--text); font-weight: 600; }
 .plan-list small.advice-up { color: var(--accent); }
 
+/* ---------- Accueil coach ---------- */
+.ath-head { display: flex; align-items: center; gap: 12px; }
+.ath-main { min-width: 0; }
+.ath-main h2 { margin: 0; }
+.ath-main p { margin: 2px 0 0; }
+.live-dot { color: var(--ok); }
+.live-dot::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: var(--ok); animation: pulse 1.6s infinite; }
+@keyframes pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .live-dot::before { animation: none; } }
+.ath-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ath-actions .btn { min-width: 0; padding: 0 10px; }
+.ath-actions .btn:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+
 /* ---------- Badges ---------- */
 .badge-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .bdg { display: grid; justify-items: center; align-content: start; gap: 4px; padding: 12px 6px 10px; border-radius: var(--r);

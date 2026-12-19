@@ -10,6 +10,7 @@ import { todayRecapsHtml, bindRecapClose } from '../recap.js';
 import { isoDate, isoWeekday, WEEKDAYS, mondayOf, uuid, fmtNum, fmtShort, setVolume, parseDate, toNum, toField } from '../calc.js';
 import { createDefaultProgram } from './program.js';
 import { activeWorkoutId, setActiveWorkout, tidyWorkouts } from './session.js';
+import { coachBoardHtml, bindCoachBoard } from './coach-home.js';
 
 export function startWorkout({ label = 'Séance libre', programDayId = null } = {}) {
   const id = uuid();
@@ -34,6 +35,7 @@ function adviceLine(it) {
 
 export function renderToday(root) {
   const me = db.me;
+  const isCoach = state.profile?.role === 'coach';
   const closed = tidyWorkouts();
   if (closed) setTimeout(() => toast(`Ta séance « ${closed.split_label || 'Séance'} » du ${fmtShort(closed.performed_on)} a été clôturée automatiquement.`, 'ok'), 300);
   const prog = programOf(me);
@@ -73,6 +75,14 @@ export function renderToday(root) {
         <h2 class="hero-title">Récupère bien</h2>
         ${next ? `<p class="muted">Prochaine séance : <b>${WEEKDAYS[next.weekday]}</b>, ${esc(next.label)}</p>` : ''}
       </section>`;
+  } else if (isCoach) {
+    // un coach qui ne s'entraîne pas : pas de grand bloc « crée ton programme »
+    main = `<section class="card stack-tight">
+        <h2>Ton entraînement</h2>
+        <p class="muted small">Tu t'entraînes aussi ? Note une séance ou crée ton propre programme.</p>
+        <div class="row-2"><button class="btn btn-ghost" id="free">Séance libre</button>
+        <a class="btn btn-ghost" href="#/program/${me}">Mon programme</a></div>
+      </section>`;
   } else {
     main = `<section class="card hero">
         <p class="eyebrow">Programme</p>
@@ -85,7 +95,7 @@ export function renderToday(root) {
 
   // ---- Autres séances possibles ----
   const others = (prog?.days || []).filter((d) => d.id !== day?.id);
-  const alt = active ? '' : `
+  const alt = active || (isCoach && !prog) ? '' : `
     <section class="stack-tight">
       <h2 class="section-title">Autre séance</h2>
       <div class="chips">
@@ -138,13 +148,14 @@ export function renderToday(root) {
         ${unread ? `<span class="badge-count">${unread}</span>` : ''}
       </button>
     </header>
+    ${isCoach ? coachBoardHtml() : ''}
     ${main}
     ${alt}
     ${todayRecapsHtml()}
-    <section class="card">
+    ${isCoach && !prog && !myW.length ? '' : `<section class="card">
       <div class="row-between"><h2>Cette semaine</h2><span class="muted small">${fmtNum(weekVolume / 1000, 2)} t soulevées</span></div>
       <ol class="week-strip">${week}</ol>
-    </section>
+    </section>`}
     ${myGoals.length ? `<section class="card stack-tight">
       <div class="row-between"><h2>Objectifs</h2><a class="muted small" href="#/stats">Tout voir</a></div>
       <ul class="goal-list">${myGoals.map((g) => goalCardHtml(g, { compact: true })).join('')}</ul>
@@ -153,10 +164,11 @@ export function renderToday(root) {
       <button class="btn btn-ghost btn-xl" id="cardio">＋ Ajouter du cardio</button>
       ${todayCardio.map((c) => `<p class="muted small center">Aujourd'hui : ${esc(CARDIO[c.machine] || c.machine)} · ${fmtNum(c.duration_min)} min${c.distance_km ? ` · ${fmtNum(c.distance_km, 2)} km` : ''}</p>`).join('')}
     </section>
-    ${peers ? `<section class="stack-tight"><h2 class="section-title">Dernière séance</h2>${peers}</section>` : ''}
+    ${peers && !isCoach ? `<section class="stack-tight"><h2 class="section-title">Dernière séance</h2>${peers}</section>` : ''}
   `;
 
   bindGoals(root, me, () => renderToday(root));
+  bindCoachBoard(root);
   bindRecapClose(root, () => renderToday(root));
   root.querySelectorAll('[data-start]').forEach((b) => b.addEventListener('click', () => {
     const d = prog.days.find((x) => x.id === b.dataset.start);

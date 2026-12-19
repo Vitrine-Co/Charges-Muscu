@@ -100,6 +100,8 @@ function updateBadges() {
   const m = unreadMessages();
   const dot = $('.tabbar [data-route="today"] .tab-dot');
   if (dot) dot.hidden = !(n - unreadMessageNotifs());
+  const tl = $('.tabbar [data-route="today"] > span:last-child');
+  if (tl) tl.textContent = state.profile?.role === 'coach' ? 'Accueil' : TABS.today.label;
   const mdot = $('.tabbar [data-route="messages"] .tab-dot');
   if (mdot) mdot.hidden = !m;
 }

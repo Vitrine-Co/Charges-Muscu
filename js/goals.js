@@ -1,6 +1,6 @@
 // Objectifs : « Presse à cuisses 120 kg avant mars », « Peser 75 kg »…
 // L'athlète se fixe ses objectifs ; le coach peut en fixer à son athlète.
-import { db, save, remove, exerciseName, nameOf, bodyOf } from './store.js';
+import { db, save, remove, exerciseName, nameOf, bodyOf, isAssisted } from './store.js';
 import { esc, openSheet, toast, confirmDialog } from './ui.js';
 import { fmtNum, isoDate, parseDate, toNum, toField, uuid } from './calc.js';
 import { openExercisePicker } from './picker.js';
@@ -15,9 +15,11 @@ export function currentValue(goal) {
     return m ? Number(m.weight_kg) : null;
   }
   let best = null;
+  const assisted = isAssisted(goal.exercise_id); // moins d'assistance = mieux
   for (const s of db.workout_sets) {
     if (s.user_id !== goal.user_id || s.exercise_id !== goal.exercise_id || s.is_warmup || !(s.reps > 0)) continue;
-    best = Math.max(best ?? 0, Number(s.weight_kg));
+    const w = Number(s.weight_kg);
+    best = best == null ? w : assisted ? Math.min(best, w) : Math.max(best, w);
   }
   return best;
 }

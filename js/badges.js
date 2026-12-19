@@ -1,6 +1,6 @@
 // Badges : calculés à partir des séances (rien à installer dans Supabase).
 // Chaque badge donne : obtenu ou non, la date d'obtention, et l'avancement pour ceux qui restent.
-import { db, workoutsOf, setsOfWorkout, cardioOf, programOf, on } from './store.js';
+import { db, isAssisted, workoutsOf, setsOfWorkout, cardioOf, programOf, on } from './store.js';
 import { esc, toast } from './ui.js';
 import { fmtNum, isoDate, mondayOf, parseDate, setVolume } from './calc.js';
 import { goalsOf, progressOf } from './goals.js';
@@ -41,10 +41,12 @@ function streakInfo(uid, tl) {
 
 export function computeBadges(uid) {
   const tl = timeline(uid);
+  // machines assistées : leurs kilos d'assistance ne comptent ni pour les charges ni pour les records
+  const loaded = (s) => !isAssisted(s.exercise_id);
   const sessionDates = tl.map((x) => x.w.performed_on);
   // charges, records, tonnage
-  const firstAt = (kg) => tl.find((x) => x.sets.some((s) => Number(s.weight_kg) >= kg))?.w.performed_on || null;
-  const maxW = Math.max(0, ...tl.flatMap((x) => x.sets.map((s) => Number(s.weight_kg) || 0)));
+  const firstAt = (kg) => tl.find((x) => x.sets.some((s) => loaded(s) && Number(s.weight_kg) >= kg))?.w.performed_on || null;
+  const maxW = Math.max(0, ...tl.flatMap((x) => x.sets.filter(loaded).map((s) => Number(s.weight_kg) || 0)));
   const best = new Map(); const prDates = [];
   let cumul = 0; const cumulHit = {}; let bigSession = null, maxSession = 0;
   const exSeen = new Set(); const exDates = [];
@@ -52,7 +54,7 @@ export function computeBadges(uid) {
     let sessionTon = 0;
     for (const s of sets) {
       const kg = Number(s.weight_kg) || 0;
-      if (best.has(s.exercise_id) && kg > best.get(s.exercise_id) && kg > 0) prDates.push(w.performed_on);
+      if (loaded(s) && best.has(s.exercise_id) && kg > best.get(s.exercise_id) && kg > 0) prDates.push(w.performed_on);
       best.set(s.exercise_id, Math.max(best.get(s.exercise_id) ?? 0, kg));
       if (!exSeen.has(s.exercise_id)) { exSeen.add(s.exercise_id); exDates.push(w.performed_on); }
       sessionTon += setVolume(s);

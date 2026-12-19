@@ -1,6 +1,6 @@
 // Récap de la semaine : séances, tonnage, records, cardio, poids, comparé à la semaine d'avant.
 // Visible sur l'accueil du lundi au mercredi (semaine écoulée) et à tout moment dans Stats.
-import { db, workoutsOf, setsOfWorkout, cardioOf, bodyOf, exerciseName, nameOf, programOf, linkedPeople } from './store.js';
+import { db, isAssisted, workoutsOf, setsOfWorkout, cardioOf, bodyOf, exerciseName, nameOf, programOf, linkedPeople } from './store.js';
 import { esc } from './ui.js';
 import { fmtNum, isoDate, mondayOf, setVolume, isoWeekday } from './calc.js';
 import { goalsOf, progressOf, goalTitle } from './goals.js';
@@ -35,13 +35,15 @@ function weekRecords(uid, from, to) {
     if (s.user_id !== uid || s.is_warmup || !(s.reps > 0)) continue;
     const d = wById.get(s.workout_id)?.performed_on; if (!d) continue;
     const w = Number(s.weight_kg) || 0;
-    if (d < from) before.set(s.exercise_id, Math.max(before.get(s.exercise_id) || 0, w));
-    else if (d <= to) during.set(s.exercise_id, Math.max(during.get(s.exercise_id) || 0, w));
+    // machine assistée : le record, c'est la plus petite assistance
+    const pick = isAssisted(s.exercise_id) ? (a, b) => Math.min(a ?? Infinity, b) : (a, b) => Math.max(a ?? 0, b);
+    if (d < from) before.set(s.exercise_id, pick(before.get(s.exercise_id), w));
+    else if (d <= to) during.set(s.exercise_id, pick(during.get(s.exercise_id), w));
   }
   const prs = [], firsts = [];
   for (const [exId, best] of during) {
     if (!before.has(exId)) firsts.push(exId);
-    else if (best > before.get(exId) && best > 0) prs.push({ exId, from: before.get(exId), to: best });
+    else if (isAssisted(exId) ? best < before.get(exId) : best > before.get(exId) && best > 0) prs.push({ exId, from: before.get(exId), to: best });
   }
   return { prs: prs.sort((a, b) => (b.to - b.from) - (a.to - a.from)), firsts };
 }

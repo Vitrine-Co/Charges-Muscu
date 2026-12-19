@@ -323,6 +323,8 @@ export const profileOf = (id) => db.profiles.find((p) => p.id === id);
 export const nameOf = (id) => profileOf(id)?.display_name || '…';
 export const exerciseOf = (id) => db.exercises.find((e) => e.id === id);
 export const exerciseName = (id) => exerciseOf(id)?.name || 'Exercice supprimé';
+// Machine assistée (tractions / dips assistés) : moins de kilos = plus dur
+export const isAssisted = (id) => /assist/i.test(exerciseOf(id)?.name || '');
 
 export const workoutsOf = (uid) => db.workouts.filter((w) => w.user_id === uid).sort(byDateDesc);
 export const setsOfWorkout = (wid) =>

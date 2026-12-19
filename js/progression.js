@@ -2,7 +2,7 @@
 //  - toutes les séries réussies en haut de la fourchette de reps  -> on monte la charge
 //  - séries faites mais pas toutes en haut de la fourchette       -> même charge, une rép de plus
 //  - séries ratées (sous le bas de la fourchette)                 -> même charge ; ratée 2 fois de suite -> on baisse de ~10 %
-import { db, lastPerformance } from './store.js';
+import { db, lastPerformance, isAssisted } from './store.js';
 import { adjust, progressUp, snap } from './loads.js';
 import { fmtNum } from './calc.js';
 
@@ -17,8 +17,10 @@ const kg = (w) => `${fmtNum(w, 2)} kg`;
 const work = (sets) => sets.filter((s) => !s.is_warmup && s.reps > 0);
 
 // Bilan d'une séance passée sur un exercice
-function verdict(sets, range, targetSets) {
-  const top = Math.max(...sets.map((s) => Number(s.weight_kg)));
+// (machine assistée : la série la plus dure est celle avec le MOINS d'assistance)
+function verdict(sets, range, targetSets, assisted = false) {
+  const ws = sets.map((s) => Number(s.weight_kg));
+  const top = assisted ? Math.min(...ws) : Math.max(...ws);
   const atTop = sets.filter((s) => Number(s.weight_kg) === top);
   const minReps = Math.min(...atTop.map((s) => s.reps));
   const enoughSets = atTop.length >= targetSets;
@@ -59,7 +61,8 @@ export function advise(uid, exId, plan, excludeWorkoutId) {
   // Fourchette visée : celle du programme, sinon les reps faites la dernière fois
   const range = repRange(plan?.target_reps) || { min: Math.max(...lastWork.map((s) => s.reps)), max: Math.max(...lastWork.map((s) => s.reps)) };
   const targetSets = plan?.target_sets || lastWork.length;
-  const v = verdict(lastWork, range, targetSets);
+  const assisted = isAssisted(exId);
+  const v = verdict(lastWork, range, targetSets, assisted);
   const reps = v.atTop.map((x) => x.reps);
   const same = reps.every((r) => r === reps[0]);
   const done = (same ? `${reps.length} × ${reps[0]}` : `${reps.join(', ')} répétitions`) + (v.top ? ` à ${kg(v.top)}` : '');
@@ -67,6 +70,10 @@ export function advise(uid, exId, plan, excludeWorkoutId) {
   if (v.top === 0) { // poids du corps : on ajoute des répétitions
     const r = v.kind === 'fail' ? v.minReps : v.minReps + 1;
     return { w: 0, r, kind: 'reps', text: `La dernière fois : ${done}. Vise ${r} répétitions par série.` };
+  }
+  if (v.kind === 'up' && assisted) {
+    const w = adjust(exId, v.top, -1);
+    return { w, r: range.min, kind: 'up', text: `Réussi la dernière fois (${done}). Baisse l'assistance à ${kg(w)}, vise ${range.min} répétitions.` };
   }
   if (v.kind === 'up') {
     const w = progressUp(exId, v.top);
@@ -80,7 +87,11 @@ export function advise(uid, exId, plan, excludeWorkoutId) {
   const prev = previousPerformance(uid, exId, last.workout);
   const prevWork = prev ? work(prev) : [];
   if (prevWork.length) {
-    const pv = verdict(prevWork, range, targetSets);
+    const pv = verdict(prevWork, range, targetSets, assisted);
+    if (pv.kind === 'fail' && pv.top === v.top && assisted) {
+      const w = adjust(exId, v.top, +1);
+      return { w, r: range.min, kind: 'down', text: `Bloqué 2 fois à ${kg(v.top)} d'assistance. Remets ${kg(w)} pour repartir proprement.` };
+    }
     if (pv.kind === 'fail' && pv.top === v.top) {
       let w = snap(exId, v.top * 0.9);
       if (w >= v.top) w = adjust(exId, v.top, -1);

@@ -1,0 +1,78 @@
+-- =====================================================================
+--  Améliorations (décembre 2026)
+--  À coller dans Supabase > SQL Editor > New query > Run.
+--  N'efface rien : peut être lancé sur une base déjà utilisée, et relancé.
+-- =====================================================================
+
+-- ---------------------------------------------------------------------
+-- 1. Notifications de séance plus justes
+--    - plus de notification quand on ouvre une séance sans rien y faire :
+--      le coach est prévenu à la PREMIÈRE série enregistrée ;
+--    - à la fin de la séance, un résumé (séries, tonnage, records, durée).
+-- ---------------------------------------------------------------------
+alter table public.notifications drop constraint if exists notifications_kind_check;
+alter table public.notifications add constraint notifications_kind_check
+  check (kind in ('workout','workout_done','comment','program','link','goal','message'));
+
+drop trigger if exists trg_notify_new_workout on public.workouts;
+
+create or replace function public.notify_workout_started()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare v_w workouts; v_name text; v_msg text;
+begin
+  -- seulement la toute première série de la séance
+  if exists (select 1 from workout_sets where workout_id = new.workout_id and id <> new.id) then return new; end if;
+  select * into v_w from workouts where id = new.workout_id;
+  if v_w.performed_on < current_date - 1 then return new; end if; -- séance ajoutée après coup (import)
+  select display_name into v_name from profiles where id = v_w.user_id;
+  v_msg := v_name || ' a commencé sa séance' || coalesce(' : ' || v_w.split_label, '');
+  insert into notifications (recipient_id, actor_id, kind, workout_id, message)
+  select l.coach_id, v_w.user_id, 'workout', v_w.id, v_msg from links l where l.athlete_id = v_w.user_id;
+  insert into notifications (recipient_id, actor_id, kind, workout_id, message)
+  select l.athlete_id, v_w.user_id, 'workout', v_w.id, v_msg from links l where l.coach_id = v_w.user_id and l.coach_shares_data;
+  return new;
+end $$;
+
+drop trigger if exists trg_notify_workout_started on public.workout_sets;
+create trigger trg_notify_workout_started after insert on public.workout_sets
+  for each row execute function public.notify_workout_started();
+
+-- Fin de séance : l'appli enregistre la durée et/ou le ressenti => résumé envoyé une seule fois
+create or replace function public.notify_workout_done()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare v_name text; v_sets int; v_ton numeric; v_prs int; v_msg text;
+begin
+  if not ((old.duration_min is null and new.duration_min is not null) or (old.rpe is null and new.rpe is not null)) then return new; end if;
+  if new.performed_on < current_date - 1 then return new; end if;
+  if exists (select 1 from notifications where workout_id = new.id and kind = 'workout_done') then return new; end if;
+  select count(*), coalesce(sum(weight_kg * reps), 0) into v_sets, v_ton
+    from workout_sets where workout_id = new.id and not is_warmup;
+  if v_sets = 0 then return new; end if;
+  -- records : charge max de la séance supérieure à tout ce qui précède (hors machines assistées)
+  select count(*) into v_prs from (
+    select s.exercise_id, max(s.weight_kg) as best
+    from workout_sets s join exercises e on e.id = s.exercise_id
+    where s.workout_id = new.id and not s.is_warmup and s.weight_kg > 0 and e.name not ilike '%assist%'
+    group by s.exercise_id
+  ) cur
+  where cur.best > (
+    select max(s2.weight_kg) from workout_sets s2 join workouts w2 on w2.id = s2.workout_id
+    where s2.user_id = new.user_id and s2.exercise_id = cur.exercise_id and not s2.is_warmup
+      and (w2.performed_on < new.performed_on or (w2.performed_on = new.performed_on and w2.created_at < new.created_at)));
+  select display_name into v_name from profiles where id = new.user_id;
+  v_msg := v_name || ' a terminé sa séance' || coalesce(' ' || new.split_label, '') || ' : '
+    || v_sets || ' série' || case when v_sets > 1 then 's' else '' end
+    || ', ' || replace(to_char(round(v_ton / 1000, 1), 'FM999990.0'), '.', ',') || ' t'
+    || case when v_prs > 0 then ', ' || v_prs || ' record' || case when v_prs > 1 then 's' else '' end || ' 🏆' else '' end
+    || coalesce(', ' || new.duration_min || ' min', '')
+    || coalesce(', ressenti ' || new.rpe || '/10', '');
+  insert into notifications (recipient_id, actor_id, kind, workout_id, message)
+  select l.coach_id, new.user_id, 'workout_done', new.id, v_msg from links l where l.athlete_id = new.user_id;
+  insert into notifications (recipient_id, actor_id, kind, workout_id, message)
+  select l.athlete_id, new.user_id, 'workout_done', new.id, v_msg from links l where l.coach_id = new.user_id and l.coach_shares_data;
+  return new;
+end $$;
+
+drop trigger if exists trg_notify_workout_done on public.workouts;
+create trigger trg_notify_workout_done after update on public.workouts
+  for each row execute function public.notify_workout_done();

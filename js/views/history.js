@@ -1,5 +1,5 @@
 // Onglet Historique : liste des séances + détail avec commentaires du coach.
-import { db, save, remove, workoutsOf, cardioOf, setsOfWorkout, setsOf, exerciseName, commentsOf, nameOf } from '../store.js';
+import { db, save, remove, workoutsOf, cardioOf, setsOfWorkout, setsOf, exerciseName, commentsOf, nameOf, isAssisted } from '../store.js';
 import { esc, toast, confirmDialog, openSheet } from '../ui.js';
 import { openImportSheet } from './import.js';
 import { fmtShort, fmtMonth, fmtNum, setVolume, e1rm, round, computeRecords, uuid, parseDate } from '../calc.js';
@@ -16,10 +16,12 @@ export function renderHistory(root) {
   const workouts = workoutsOf(uid);
   const allCardio = cardioOf(uid);
   const wById = new Map(db.workouts.map((w) => [w.id, w]));
-  const { prSetIds } = computeRecords(setsOf(uid), wById);
+  const { prSetIds } = computeRecords(setsOf(uid).filter((s) => !isAssisted(s.exercise_id)), wById);
 
   const items = [];
-  if (filter !== 'cardio') workouts.forEach((w) => items.push({ kind: 'w', date: w.performed_on, at: w.created_at, w }));
+  const live = activeWorkoutId();
+  const hasData = (w) => w.id === live || db.workout_sets.some((s) => s.workout_id === w.id) || db.cardio_sessions.some((c) => c.workout_id === w.id);
+  if (filter !== 'cardio') workouts.filter(hasData).forEach((w) => items.push({ kind: 'w', date: w.performed_on, at: w.created_at, w }));
   if (filter !== 'muscu') allCardio.filter((c) => filter === 'cardio' || !c.workout_id || !wById.has(c.workout_id))
     .forEach((c) => items.push({ kind: 'c', date: c.performed_on, at: c.created_at, c }));
   items.sort((a, b) => b.date.localeCompare(a.date) || (b.at || '').localeCompare(a.at || ''));
@@ -100,7 +102,7 @@ export function renderWorkout(root, id) {
   const mine = w.user_id === db.me;
   const sets = setsOfWorkout(w.id);
   const wById = new Map(db.workouts.map((x) => [x.id, x]));
-  const { prSetIds } = computeRecords(setsOf(w.user_id), wById);
+  const { prSetIds } = computeRecords(setsOf(w.user_id).filter((s) => !isAssisted(s.exercise_id)), wById);
   const byEx = new Map();
   sets.forEach((s) => { if (!byEx.has(s.exercise_id)) byEx.set(s.exercise_id, []); byEx.get(s.exercise_id).push(s); });
   const vol = sets.reduce((t, s) => t + setVolume(s), 0);

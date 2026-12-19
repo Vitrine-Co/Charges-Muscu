@@ -9,7 +9,7 @@ import { goalsOf, progressOf, goalCardHtml, bindGoals } from '../goals.js';
 import { todayRecapsHtml, bindRecapClose } from '../recap.js';
 import { isoDate, isoWeekday, WEEKDAYS, mondayOf, uuid, fmtNum, fmtShort, setVolume, parseDate, toNum, toField } from '../calc.js';
 import { createDefaultProgram } from './program.js';
-import { activeWorkoutId, setActiveWorkout } from './session.js';
+import { activeWorkoutId, setActiveWorkout, tidyWorkouts } from './session.js';
 
 export function startWorkout({ label = 'Séance libre', programDayId = null } = {}) {
   const id = uuid();
@@ -34,6 +34,8 @@ function adviceLine(it) {
 
 export function renderToday(root) {
   const me = db.me;
+  const closed = tidyWorkouts();
+  if (closed) setTimeout(() => toast(`Ta séance « ${closed.split_label || 'Séance'} » du ${fmtShort(closed.performed_on)} a été clôturée automatiquement.`, 'ok'), 300);
   const prog = programOf(me);
   const wd = isoWeekday();
   const day = prog?.days.find((d) => d.weekday === wd);

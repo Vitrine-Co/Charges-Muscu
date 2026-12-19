@@ -1,6 +1,6 @@
 // Écran de saisie pendant la séance : pensé pour une main, gros boutons,
 // valeurs reprises de la dernière fois, minuteur de repos automatique.
-import { db, save, remove, setsOfWorkout, exerciseName, lastPerformance, cardioOf } from '../store.js';
+import { db, save, remove, setsOfWorkout, exerciseName, lastPerformance, cardioOf, isAssisted } from '../store.js';
 import { esc, openSheet, toast, confirmDialog, buzz } from '../ui.js';
 import { photoStrip, thumb } from '../exo-img.js';
 import { advise, ADVICE_ICON } from '../progression.js';
@@ -20,6 +20,30 @@ export const activeWorkoutId = () => {
   return id;
 };
 export const setActiveWorkout = (id) => (id ? localStorage.setItem(ACTIVE, id) : localStorage.removeItem(ACTIVE));
+
+// Séance oubliée : plus rien de saisi depuis 4 h => on la clôture (vide : on la supprime).
+// Sinon le lendemain, les séries s'ajouteraient à la séance de la veille.
+const STALE_MS = 4 * 3600e3;
+const lastActivity = (w) => Math.max(Date.parse(w.created_at) || 0,
+  ...db.workout_sets.filter((s) => s.workout_id === w.id).map((s) => Date.parse(s.created_at) || 0),
+  ...db.cardio_sessions.filter((c) => c.workout_id === w.id).map((c) => Date.parse(c.created_at) || 0));
+const isEmpty = (w) => !db.workout_sets.some((s) => s.workout_id === w.id) && !db.cardio_sessions.some((c) => c.workout_id === w.id);
+
+export function tidyWorkouts() {
+  let closed = null;
+  const id = activeWorkoutId();
+  const active = id && db.workouts.find((w) => w.id === id);
+  if (active && Date.now() - lastActivity(active) > STALE_MS) {
+    setActiveWorkout(null);
+    if (!isEmpty(active)) closed = active;
+  }
+  // séances vides abandonnées (démarrées puis quittées sans rien noter)
+  const current = activeWorkoutId();
+  db.workouts
+    .filter((w) => w.user_id === db.me && w.id !== current && isEmpty(w) && Date.now() - (Date.parse(w.created_at) || 0) > STALE_MS)
+    .forEach((w) => { remove('workouts', w.id); localStorage.removeItem(extraKey(w.id)); });
+  return closed;
+}
 
 // Exercices ajoutés en cours de séance (pas encore de série)
 const extraKey = (wid) => 'charge-extra:' + wid;
@@ -117,7 +141,7 @@ export function renderSession(root, workoutId) {
         ${p?.notes ? `<p class="coach-note">📝 ${esc(p.notes)}</p>` : ''}
         ${done.length ? `<ol class="set-list">${done.map((s, i) => {
           const est = e1rm(s.weight_kg, s.reps);
-          const pr = !s.is_warmup && est > best && best > 0;
+          const pr = !s.is_warmup && est > best && best > 0 && !isAssisted(exId);
           if (!s.is_warmup) best = Math.max(best, est);
           return `<li><button class="set-row" data-edit="${s.id}">
             <span class="set-n">${s.is_warmup ? 'É' : i + 1 - done.slice(0, i).filter((x) => x.is_warmup).length}</span>
@@ -222,7 +246,7 @@ export function renderSession(root, workoutId) {
       const before = Math.max(prevBest.get(exId) || 0, ...done.filter((s) => !s.is_warmup).map((s) => e1rm(s.weight_kg, s.reps)));
       const reached = goalsBefore.find((g) => progressOf(g).done);
       if (reached) toast(`🎉 Objectif atteint : ${goalTitle(reached)} ${fmtNum(reached.target_value, 2)} kg !`, 'ok');
-      else if (!d.warm && before > 0 && est > before) toast(`🏆 Nouveau record ! 1RM estimé ${round(est)} kg`, 'ok');
+      else if (!d.warm && before > 0 && est > before && !isAssisted(exId)) toast(`🏆 Nouveau record ! 1RM estimé ${round(est)} kg`, 'ok');
       const p = plan.get(exId);
       startRest(d.warm ? Math.min(60, p?.rest_seconds || settings.restSeconds) : (p?.rest_seconds || settings.restSeconds));
       // exercice terminé => on passe au suivant

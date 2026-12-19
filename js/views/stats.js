@@ -1,6 +1,6 @@
 // Onglet Stats : régularité, volume, progression par exercice (1RM Epley), records, corps.
 // Graphiques : Chart.js (copie locale dans vendor/).
-import { db, save, remove, workoutsOf, setsOf, cardioOf, bodyOf, exerciseName, nameOf, readableUserIds } from '../store.js';
+import { db, save, remove, workoutsOf, setsOf, cardioOf, bodyOf, exerciseName, nameOf, readableUserIds, isAssisted } from '../store.js';
 import { esc, openSheet, toast, confirmDialog } from '../ui.js';
 import { e1rm, round, fmtNum, setVolume, isoDate, mondayOf, parseDate, fmtDay, computeRecords, uuid, toNum, toField } from '../calc.js';
 import { currentSubject, subjectChipsHtml, bindSubjectChips } from './people.js';
@@ -94,7 +94,7 @@ export function renderStats(root) {
   const start8 = mondayOf(today); start8.setDate(start8.getDate() - 49);
   const perWeek = weeksWithData ? workouts.filter((w) => parseDate(w.performed_on) >= start8).length / weeksWithData : 0;
   const wById = new Map(db.workouts.map((w) => [w.id, w]));
-  const { records, prSetIds } = computeRecords(setsOf(uid), wById);
+  const { records, prSetIds } = computeRecords(setsOf(uid).filter((s) => !isAssisted(s.exercise_id)), wById);
   const prMonth = setsOf(uid).filter((s) => prSetIds.has(s.id) && (wById.get(s.workout_id)?.performed_on || '') >= monthStart).length;
 
   // exercices avec des données (les plus pratiqués d'abord)

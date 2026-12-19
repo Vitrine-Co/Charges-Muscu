@@ -8,6 +8,7 @@ import { exportSets, exportCardio, exportBody } from '../export.js';
 import { WEEKDAYS } from '../calc.js';
 import { openImportSheet } from './import.js';
 import { reminderSectionHtml, bindReminder } from '../reminder.js';
+import { pushState, enablePush, disablePush, testPush, isIos } from '../push.js';
 
 let lastCode = null; // dernier code généré (affiché tant qu'on reste sur l'écran)
 
@@ -94,7 +95,7 @@ export function renderProfile(root) {
         <small class="muted">Les machines ont leurs propres crans : règle-les pendant la séance avec ⚙ à côté de « Charge ».</small></label>
       <label class="switch-row"><span>Bip à la fin du repos</span>
         <input type="checkbox" role="switch" id="set-sound" ${s.sound ? 'checked' : ''}><span class="switch" aria-hidden="true"></span></label>
-      ${notifState === 'unsupported' ? '' : notifState === 'granted'
+      ${db.v5 ? '<div id="push-box" class="stack-tight"></div>' : notifState === 'unsupported' ? '' : notifState === 'granted'
         ? '<p class="muted small">🔔 Notifications activées</p>'
         : `<button class="btn btn-ghost" id="notif">🔔 Activer les notifications</button>`}
     </section>
@@ -116,6 +117,7 @@ export function renderProfile(root) {
       </div>
     </section>
 
+    <a class="btn btn-ghost btn-xl" href="./installer.html">📲 Installer l'appli sur un téléphone</a>
     <button id="change-pw" class="btn btn-ghost btn-xl">Changer mon mot de passe</button>
     <button id="logout" class="btn btn-ghost btn-xl">Se déconnecter</button>
     ${db.v5 ? '<button id="del-account" class="btn-link danger-link">Supprimer mon compte</button>' : ''}
@@ -186,6 +188,8 @@ export function renderProfile(root) {
     renderProfile(root);
   });
 
+  fillPushBox(root);
+
   // ---- Données ----
   $('#sync', root).addEventListener('click', (e) => withBusy(e.currentTarget, async () => {
     await flush();
@@ -207,8 +211,38 @@ export function renderProfile(root) {
   $('#logout', root).addEventListener('click', async () => {
     if (pendingCount() && !(await confirmDialog(`${pendingCount()} modification(s) ne sont pas encore envoyées. Elles seront envoyées à ta prochaine connexion sur ce téléphone. Se déconnecter quand même ?`, { ok: 'Se déconnecter' }))) return;
     lastCode = null;
+    if (getSettings().push) await disablePush().catch(() => {}); // ce téléphone ne reçoit plus les notifs de ce compte
     await supa.auth.signOut({ scope: 'local' }); // marche aussi hors-ligne
   });
+}
+
+// Notifications push de ce téléphone (messages, séances, fin du repos écran verrouillé)
+async function fillPushBox(root) {
+  const box = $('#push-box', root);
+  if (!box) return;
+  const st = await pushState();
+  const head = '<h3 class="sub">🔔 Notifications sur ce téléphone</h3>';
+  box.innerHTML = head + ({
+    install: `<p class="muted small">Sur iPhone, les notifications ne marchent que si l'appli est <b>ajoutée à l'écran d'accueil</b> (iOS 16.4 ou plus) et ouverte depuis son icône.</p>
+      <a class="btn btn-ghost" href="./installer.html">Comment l'installer</a>`,
+    unsupported: `<p class="muted small">Ce navigateur ne gère pas les notifications. ${isIos() ? 'Ouvre l\'appli depuis son icône sur l\'écran d\'accueil.' : 'Essaie avec Chrome.'}</p>`,
+    denied: '<p class="warn-text small">Notifications bloquées. Autorise-les dans les réglages du téléphone (Notifications → Charge), puis reviens ici.</p>',
+    off: `<p class="muted small">Messages du coach, séances terminées, fin du repos même écran verrouillé.</p>
+      <button class="btn btn-primary" id="push-on">Activer les notifications</button>`,
+    on: `<p class="ok-line">✔ Activées sur ce téléphone</p>
+      <div class="row-2"><button class="btn btn-ghost" id="push-test">Tester</button><button class="btn btn-ghost" id="push-off">Désactiver</button></div>`,
+  })[st];
+  $('#push-on', box)?.addEventListener('click', (e) => withBusy(e.currentTarget, async () => {
+    try { await enablePush(); toast('Notifications activées ✔', 'ok'); } catch (err) { toast(err.message || frError(err), 'error'); }
+    fillPushBox(root);
+  }));
+  $('#push-off', box)?.addEventListener('click', (e) => withBusy(e.currentTarget, async () => {
+    await disablePush(); toast('Notifications désactivées', 'ok'); fillPushBox(root);
+  }));
+  $('#push-test', box)?.addEventListener('click', (e) => withBusy(e.currentTarget, async () => {
+    try { const r = await testPush(); toast(r?.sent ? 'Envoyée : elle arrive dans quelques secondes' : 'Aucun téléphone abonné : réactive les notifications', r?.sent ? 'ok' : 'error'); }
+    catch { toast("Le serveur de notifications ne répond pas (étape 3 de la page de mise à jour)", 'error'); }
+  }));
 }
 
 // Suppression définitive du compte (exigée par le Play Store / RGPD)

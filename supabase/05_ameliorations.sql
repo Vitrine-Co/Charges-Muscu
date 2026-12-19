@@ -174,3 +174,87 @@ begin
   return md5(acc);
 end $$;
 grant execute on function public.sync_stamp() to authenticated;
+
+-- =====================================================================
+-- 7. Notifications push (étape 10)
+--    La fonction « push » (Edge Function) envoie les notifications ; elle crée
+--    elle-même ses clés au premier appel : aucun secret à manipuler.
+-- =====================================================================
+do $$ begin
+  create extension if not exists pg_net with schema extensions;
+exception when others then raise notice 'pg_net indisponible : pas de push automatique (%)', sqlerrm;
+end $$;
+
+-- Réglages internes (lisibles seulement par le serveur)
+create table if not exists public.push_config (
+  id           int primary key default 1 check (id = 1),
+  public_key   text,
+  private_jwk  jsonb,
+  secret       uuid not null default gen_random_uuid(),
+  function_url text,
+  updated_at   timestamptz not null default now()
+);
+alter table public.push_config enable row level security;
+insert into public.push_config (id) values (1) on conflict (id) do nothing;
+
+-- Téléphones abonnés aux notifications
+create table if not exists public.push_subscriptions (
+  id         uuid primary key default gen_random_uuid(),
+  user_id    uuid not null references public.profiles(id) on delete cascade,
+  endpoint   text not null unique,
+  p256dh     text not null,
+  auth       text not null,
+  created_at timestamptz not null default now()
+);
+alter table public.push_subscriptions enable row level security;
+drop policy if exists push_subs_own on public.push_subscriptions;
+create policy push_subs_own on public.push_subscriptions for select using (user_id = auth.uid());
+
+-- Minuteur de repos en cours (pour la notification « Repos terminé » écran verrouillé)
+create table if not exists public.push_timers (
+  user_id uuid primary key references public.profiles(id) on delete cascade,
+  token   uuid not null,
+  fire_at timestamptz not null,
+  label   text
+);
+alter table public.push_timers enable row level security;
+-- tables internes : aucun accès direct depuis l'appli
+revoke all on public.push_config, public.push_timers from anon, authenticated;
+
+-- Abonner / désabonner ce téléphone (un téléphone = un seul compte à la fois)
+create or replace function public.save_push_subscription(p_endpoint text, p_p256dh text, p_auth text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'Non connecté'; end if;
+  delete from public.push_subscriptions where endpoint = p_endpoint;
+  insert into public.push_subscriptions (user_id, endpoint, p256dh, auth) values (auth.uid(), p_endpoint, p_p256dh, p_auth);
+end $$;
+create or replace function public.delete_push_subscription(p_endpoint text) returns void
+language sql security definer set search_path = public as $$
+  delete from public.push_subscriptions where endpoint = p_endpoint and user_id = auth.uid();
+$$;
+revoke all on function public.save_push_subscription(text, text, text) from public, anon;
+revoke all on function public.delete_push_subscription(text) from public, anon;
+grant execute on function public.save_push_subscription(text, text, text) to authenticated;
+grant execute on function public.delete_push_subscription(text) to authenticated;
+
+-- Chaque notification de l'appli part aussi en push sur les téléphones abonnés
+create or replace function public.push_on_notification() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare c record;
+begin
+  select function_url, secret into c from public.push_config where id = 1;
+  if c.function_url is null or not exists (select 1 from public.push_subscriptions where user_id = new.recipient_id) then
+    return new;
+  end if;
+  begin
+    perform net.http_post(url := c.function_url,
+      body := jsonb_build_object('action', 'notify', 'id', new.id, 'secret', c.secret),
+      headers := '{"Content-Type": "application/json"}'::jsonb);
+  exception when others then null; -- jamais bloquant
+  end;
+  return new;
+end $$;
+drop trigger if exists trg_push_on_notification on public.notifications;
+create trigger trg_push_on_notification after insert on public.notifications
+  for each row execute function public.push_on_notification();

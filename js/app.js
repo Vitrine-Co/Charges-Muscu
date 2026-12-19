@@ -4,6 +4,7 @@ import { state, loadProfile, clearLocalUserData } from './state.js';
 import { db, initStore, clearStore, refresh, on, unreadCount, pendingCount } from './store.js';
 import { $, $$, toast } from './ui.js';
 import { resumeTimer } from './timer.js';
+import { getSettings } from './settings.js';
 import { renderAuth, renderNewPassword } from './views/auth.js';
 import { renderToday } from './views/today.js';
 import { renderSession, leaveSession } from './views/session.js';
@@ -167,7 +168,7 @@ async function onSession(session) {
 }
 
 async function showSystemNotification(n) {
-  if (document.visibilityState === 'visible') return;
+  if (document.visibilityState === 'visible' || getSettings().push) return; // déjà envoyée en push par le serveur
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
   try {
     const reg = await navigator.serviceWorker?.getRegistration();

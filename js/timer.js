@@ -3,6 +3,7 @@
 // s'éteint ou si l'appli passe en arrière-plan.
 import { getSettings } from './settings.js';
 import { buzz } from './ui.js';
+import { restPush, cancelRestPush } from './push.js';
 
 const KEY = 'charge-rest-end';
 let el, tick, audioCtx;
@@ -74,6 +75,8 @@ function render() {
     buzz([400, 200, 400, 200, 400]);
     beep();
     notifyEnd();
+    // appli au premier plan : elle a déjà sonné, pas besoin de la notification du serveur
+    if (document.visibilityState === 'visible') cancelRestPush();
     setTimeout(() => { if (Number(localStorage.getItem(KEY)) === end) stop(); }, 6000);
   }
 }
@@ -86,6 +89,7 @@ export function startRest(seconds) {
   clearInterval(tick);
   tick = setInterval(render, 250);
   render();
+  restPush(s);
 }
 
 function adjust(delta) {
@@ -96,9 +100,11 @@ function adjust(delta) {
   if (delta > 0) localStorage.setItem(KEY + '-total', String(Math.max(Number(localStorage.getItem(KEY + '-total')), Math.round((newEnd - Date.now()) / 1000))));
   el.classList.remove('done');
   render();
+  restPush(Math.round((newEnd - Date.now()) / 1000));
 }
 
 export function stop() {
+  if (localStorage.getItem(KEY) && Number(localStorage.getItem(KEY)) > Date.now()) cancelRestPush();
   localStorage.removeItem(KEY);
   render();
 }

@@ -88,6 +88,7 @@ export function renderAuth(root) {
         ${mode === 'login' ? `<button type="button" class="btn-link" data-mode="forgot">Mot de passe oublié ?</button>` : ''}
         ${mode === 'forgot' ? `<button type="button" class="btn-link" data-mode="login">← Retour à la connexion</button>` : ''}
       </form>
+      ${matchMedia('(display-mode: standalone)').matches || navigator.standalone ? '' : '<a class="btn-link center" href="./installer.html">📲 Installer l\'appli sur ton téléphone</a>'}
     </main>`;
 
   root.querySelectorAll('[data-mode]').forEach((b) =>

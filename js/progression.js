@@ -14,7 +14,7 @@ export function repRange(text) {
 }
 
 const kg = (w) => `${fmtNum(w, 2)} kg`;
-const work = (sets) => sets.filter((s) => !s.is_warmup && s.reps > 0);
+const work = (sets) => sets.filter((s) => !s.is_warmup && !s.is_dropset && s.reps > 0);
 
 // Bilan d'une séance passée sur un exercice
 // (machine assistée : la série la plus dure est celle avec le MOINS d'assistance)

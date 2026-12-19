@@ -27,6 +27,7 @@ export const db = {
   syncing: false,
   photosReady: null, // false = la table des photos n'existe pas encore dans Supabase
   extrasReady: null, // false = objectifs / messages pas encore installés (SQL 04 pas collé)
+  v5: false, // true = script 05 collé (superset, dégressive, rotation…)
 };
 TABLES.forEach((t) => { db[t] = []; });
 
@@ -44,7 +45,7 @@ let persistTimer;
 function persistCache() {
   clearTimeout(persistTimer);
   persistTimer = setTimeout(() => {
-    const snap = { lastSync: db.lastSync, profiles: db.profiles, links: db.links, notifications: db.notifications };
+    const snap = { lastSync: db.lastSync, profiles: db.profiles, links: db.links, notifications: db.notifications, v5: db.v5 };
     TABLES.forEach((t) => { snap[t] = db[t]; });
     idb.set('cache:' + db.me, snap).catch(console.warn);
   }, 300);
@@ -55,7 +56,7 @@ export async function initStore(uid) {
   db.me = uid;
   const [cache, outbox] = await Promise.all([idb.get('cache:' + uid), idb.get('outbox:' + uid)]);
   if (cache) {
-    Object.assign(db, { lastSync: cache.lastSync, profiles: cache.profiles || [], links: cache.links || [], notifications: cache.notifications || [] });
+    Object.assign(db, { lastSync: cache.lastSync, profiles: cache.profiles || [], links: cache.links || [], notifications: cache.notifications || [], v5: !!cache.v5 });
     TABLES.forEach((t) => { db[t] = cache[t] || []; });
   }
   db.outbox = outbox || [];
@@ -248,7 +249,8 @@ export function refresh() {
         .then((rows) => { db[flag] = true; return rows; })
         .catch((e) => { if (isNetworkError({ status: e.status, error: e })) throw e; db[flag] = false; return []; });
       // Photos des machines : sans l'image (chargée à la demande, voir exo-img.js)
-      const [photos, goals, messages] = await Promise.all([
+      const [, photos, goals, messages] = await Promise.all([
+        optional(supa.rpc('app_version').then((r) => { if (r.error) throw Object.assign(r.error, { status: r.status }); return r.data; }), 'v5'),
         optional(fetchAll('machine_photos', (q) => q.in('user_id', linked), 'id,user_id,exercise_id,updated_at'), 'photosReady'),
         optional(fetchAll('goals', (q) => q.in('user_id', linked)), 'extrasReady'),
         optional(fetchAll('messages', (q) => q.or(`sender_id.eq.${db.me},recipient_id.eq.${db.me}`)), 'extrasReady'),

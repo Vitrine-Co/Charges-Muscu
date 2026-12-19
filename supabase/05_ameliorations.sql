@@ -100,3 +100,14 @@ insert into public.exercises (owner_id, name, muscle_group, equipment, is_unilat
 (null,'Gainage latéral','Abdos','poids_corps',false),
 (null,'Roulette abdos','Abdos','poids_corps',false)
 on conflict do nothing;
+
+-- =====================================================================
+-- 3. Superset, série dégressive (étape 6)
+-- =====================================================================
+alter table public.workout_sets add column if not exists is_dropset boolean not null default false;
+alter table public.program_exercises add column if not exists superset_next boolean not null default false;
+
+-- Version de la base : l'appli s'en sert pour savoir si ce script a été collé
+create or replace function public.app_version() returns int
+language sql stable as 'select 5';
+grant execute on function public.app_version() to authenticated, anon;

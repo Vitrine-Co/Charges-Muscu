@@ -1,10 +1,10 @@
 // Écran de saisie pendant la séance : pensé pour une main, gros boutons,
 // valeurs reprises de la dernière fois, minuteur de repos automatique.
-import { db, save, remove, setsOfWorkout, exerciseName, lastPerformance, cardioOf, isAssisted, isTimed, fmtSet, fmtReps } from '../store.js';
+import { db, save, remove, setsOfWorkout, exerciseName, exerciseOf, lastPerformance, cardioOf, isAssisted, isTimed, fmtSet, fmtReps } from '../store.js';
 import { esc, openSheet, toast, confirmDialog, buzz } from '../ui.js';
 import { photoStrip, thumb } from '../exo-img.js';
 import { advise, ADVICE_ICON } from '../progression.js';
-import { adjust, stepLabel, openMachineSheet } from '../loads.js';
+import { adjust, snap, stepLabel, openMachineSheet } from '../loads.js';
 import { goalsOf, progressOf, goalTitle } from '../goals.js';
 import { uuid, e1rm, fmtNum, fmtDay, round, isoDate, toNum, toField } from '../calc.js';
 import { getSettings } from '../settings.js';
@@ -70,6 +70,20 @@ function exerciseOrder(w, sets) {
   return order;
 }
 
+// Série « de travail » : ni échauffement, ni dégressive (enchaînée sans repos après une série)
+const isWork = (s) => !s.is_warmup && !s.is_dropset;
+
+// Superset : exercice enchaîné juste après celui-ci (et inversement)
+function supersetNext(items, exId) {
+  const i = items.findIndex((x) => x.exercise_id === exId);
+  return i >= 0 && items[i].superset_next && items[i + 1] ? items[i + 1].exercise_id : null;
+}
+function supersetHead(items, exId) {
+  let i = items.findIndex((x) => x.exercise_id === exId);
+  while (i > 0 && items[i - 1].superset_next) i--;
+  return i >= 0 ? items[i].exercise_id : null;
+}
+
 // Valeurs proposées pour la prochaine série
 function suggestion(w, exId, doneSets, plan) {
   if (doneSets.length) {
@@ -109,7 +123,7 @@ export function renderSession(root, workoutId) {
   if (!openExId || !order.includes(openExId)) {
     openExId = order.find((id) => {
       const target = plan.get(id)?.target_sets || 0;
-      return sets.filter((s) => s.exercise_id === id && !s.is_warmup).length < (target || 1);
+      return sets.filter((s) => s.exercise_id === id && isWork(s)).length < (target || 1);
     }) || order[order.length - 1] || null;
   }
 
@@ -123,15 +137,19 @@ export function renderSession(root, workoutId) {
   const card = (exId, idx) => {
     const p = plan.get(exId);
     const done = sets.filter((s) => s.exercise_id === exId);
-    const workCount = done.filter((s) => !s.is_warmup).length;
+    const workCount = done.filter(isWork).length;
     const isOpen = exId === openExId;
     const timed = isTimed(exId);
+    const uni = !!exerciseOf(exId)?.is_unilateral;
+    const items = plannedItems(w);
+    const ssNext = supersetNext(items, exId);
+    const ssPrev = items.find((x, i) => x.superset_next && items[i + 1]?.exercise_id === exId)?.exercise_id;
     const target = p ? `${p.target_sets} × ${esc(fmtReps(exId, p.target_reps))}${p.target_weight_kg ? ` · ${fmtNum(p.target_weight_kg, 2)} kg` : ''} · repos ${Math.floor(p.rest_seconds / 60)}:${String(p.rest_seconds % 60).padStart(2, '0')}` : 'Hors programme';
     const complete = p && workCount >= p.target_sets;
     let body = '';
     if (isOpen) {
       const last = lastPerformance(w.user_id, exId, w.id);
-      const d = drafts.get(exId) || { ...suggestion(w, exId, done, p), warm: false };
+      const d = drafts.get(exId) || { ...suggestion(w, exId, done, p), warm: false, drop: false };
       drafts.set(exId, d);
       let best = prevBest.get(exId) || 0;
       body = `
@@ -144,10 +162,10 @@ export function renderSession(root, workoutId) {
           const est = e1rm(s.weight_kg, s.reps);
           const pr = !s.is_warmup && est > best && best > 0 && !isAssisted(exId);
           if (!s.is_warmup) best = Math.max(best, est);
-          return `<li><button class="set-row" data-edit="${s.id}">
-            <span class="set-n">${s.is_warmup ? 'É' : i + 1 - done.slice(0, i).filter((x) => x.is_warmup).length}</span>
+          return `<li><button class="set-row ${s.is_dropset ? 'is-drop' : ''}" data-edit="${s.id}">
+            <span class="set-n">${s.is_warmup ? 'É' : s.is_dropset ? '↘' : done.slice(0, i + 1).filter(isWork).length}</span>
             <span class="set-val">${timed ? esc(fmtSet(s)) : `${fmtNum(s.weight_kg, 2)} kg × ${s.reps}`}</span>
-            <span class="set-1rm">${pr ? '🏆 ' : ''}${s.is_warmup ? 'échauff.' : timed ? 'tenu' : `1RM ${round(est)}`}</span></button></li>`;
+            <span class="set-1rm">${pr ? '🏆 ' : ''}${s.is_warmup ? 'échauff.' : s.is_dropset ? 'dégressive' : timed ? 'tenu' : `1RM ${round(est)}`}</span></button></li>`;
         }).join('')}</ol>` : ''}
         <div class="entry">
           <div class="stepper" data-field="w">
@@ -159,22 +177,26 @@ export function renderSession(root, workoutId) {
             </div>
           </div>
           <div class="stepper" data-field="r">
-            <span class="stepper-label">${timed ? 'Durée (secondes)' : 'Répétitions'}</span>
+            <span class="stepper-label">${timed ? 'Durée (secondes)' : 'Répétitions'}${uni ? ' <small>par côté</small>' : ''}</span>
             <div class="stepper-row">
               <button class="step" data-delta="-1" aria-label="${timed ? '5 secondes de moins' : 'Une répétition de moins'}">−</button>
               <input class="step-input" type="number" inputmode="numeric" step="1" min="0" max="${timed ? 300 : 999}" value="${d.r}" aria-label="${timed ? 'Durée en secondes' : 'Répétitions'}">
               <button class="step" data-delta="1" aria-label="${timed ? '5 secondes de plus' : 'Une répétition de plus'}">+</button>
             </div>
           </div>
-          <label class="chip-toggle"><input type="checkbox" class="warm-toggle" ${d.warm ? 'checked' : ''}><span>Échauffement</span></label>
-          <button class="btn btn-primary btn-xxl validate">${d.warm ? "Valider l'échauffement" : `Valider la série ${workCount + 1}`}</button>
+          <div class="chips">
+            <label class="chip-toggle"><input type="checkbox" class="warm-toggle" ${d.warm ? 'checked' : ''}><span>Échauffement</span></label>
+            ${db.v5 && workCount && !timed ? `<label class="chip-toggle"><input type="checkbox" class="drop-toggle" ${d.drop ? 'checked' : ''}><span>↘ Dégressive</span></label>` : ''}
+          </div>
+          ${ssNext ? `<p class="ss-hint">🔗 Superset : enchaîne avec <b>${esc(exerciseName(ssNext))}</b>, sans repos</p>` : ''}
+          <button class="btn btn-primary btn-xxl validate">${d.warm ? "Valider l'échauffement" : d.drop ? 'Valider la dégressive' : `Valider la série ${workCount + 1}`}</button>
           ${!done.length && !p ? `<button class="btn-link remove-ex">Retirer cet exercice</button>` : ''}
         </div>`;
     }
     return `<section class="ex-card ${isOpen ? 'open' : ''} ${complete ? 'complete' : ''}" data-ex="${exId}">
       <button class="ex-head" aria-expanded="${isOpen}">
         <span class="ex-pic">${thumb(exId, w.user_id)}<span class="ex-idx">${complete ? '✔' : idx + 1}</span></span>
-        <span class="ex-title">${esc(exerciseName(exId))}<small>${target}</small></span>
+        <span class="ex-title">${esc(exerciseName(exId))}<small>${ssPrev || ssNext ? '🔗 ' : ''}${target}</small></span>
         <span class="ex-count">${workCount}${p ? '/' + p.target_sets : ''}</span>
       </button>
       ${body}
@@ -227,7 +249,17 @@ export function renderSession(root, workoutId) {
     });
     openCard.querySelector('[data-machine]')?.addEventListener('click', () => openMachineSheet(exId, { onSaved: () => renderSession(root, w.id) }));
     openCard.querySelector('.warm-toggle').addEventListener('change', (e) => {
-      d.warm = e.target.checked; renderSession(root, w.id);
+      d.warm = e.target.checked; if (d.warm) d.drop = false; renderSession(root, w.id);
+    });
+    // Dégressive : on propose ~20 % de moins que la dernière série, sans repos
+    openCard.querySelector('.drop-toggle')?.addEventListener('change', (e) => {
+      d.drop = e.target.checked;
+      if (d.drop) {
+        d.warm = false;
+        const last = sets.filter((s) => s.exercise_id === exId && !s.is_warmup).pop();
+        if (last) { d.w = isAssisted(exId) ? adjust(exId, Number(last.weight_kg), +1) : snap(exId, Number(last.weight_kg) * 0.8); d.r = last.reps; }
+      }
+      renderSession(root, w.id);
     });
     openCard.querySelector('.validate').addEventListener('click', () => {
       primeAudio();
@@ -241,21 +273,32 @@ export function renderSession(root, workoutId) {
       save('workout_sets', {
         id: uuid(), workout_id: w.id, user_id: db.me, exercise_id: exId,
         set_number: done.length + 1, reps, weight_kg: weight, is_warmup: !!d.warm,
+        ...(db.v5 ? { is_dropset: !!d.drop && !d.warm } : {}),
         created_at: new Date().toISOString(),
       });
       buzz(40);
       const est = e1rm(weight, reps);
-      const before = Math.max(prevBest.get(exId) || 0, ...done.filter((s) => !s.is_warmup).map((s) => e1rm(s.weight_kg, s.reps)));
+      const before = Math.max(prevBest.get(exId) || 0, ...done.filter(isWork).map((s) => e1rm(s.weight_kg, s.reps)));
       const reached = goalsBefore.find((g) => progressOf(g).done);
       if (reached) toast(`🎉 Objectif atteint : ${goalTitle(reached)} ${fmtNum(reached.target_value, 2)} kg !`, 'ok');
       else if (!d.warm && before > 0 && est > before && !isAssisted(exId)) toast(`🏆 Nouveau record ! 1RM estimé ${round(est)} kg`, 'ok');
       const p = plan.get(exId);
-      startRest(d.warm ? Math.min(60, p?.rest_seconds || settings.restSeconds) : (p?.rest_seconds || settings.restSeconds));
-      // exercice terminé => on passe au suivant
-      const workDone = done.filter((s) => !s.is_warmup).length + (d.warm ? 0 : 1);
-      if (p && workDone >= p.target_sets) {
-        const next = order.find((id) => id !== exId && sets.filter((s) => s.exercise_id === id && !s.is_warmup).length < (plan.get(id)?.target_sets || 1));
-        if (next) openExId = next;
+      const items = plannedItems(w);
+      const ssNext = !d.warm && !d.drop ? supersetNext(items, exId) : null;
+      const remaining = (id) => sets.filter((s) => s.exercise_id === id && isWork(s)).length + (id === exId && !d.warm && !d.drop ? 1 : 0) < (plan.get(id)?.target_sets || 1);
+      if (d.drop) stopTimer(); // dégressive : enchaînée, pas de repos
+      else if (ssNext) stopTimer(); // superset : on passe tout de suite à l'exercice suivant
+      else startRest(d.warm ? Math.min(60, p?.rest_seconds || settings.restSeconds) : (p?.rest_seconds || settings.restSeconds));
+      const head = supersetHead(items, exId);
+      if (ssNext && remaining(ssNext)) openExId = ssNext;
+      else if (!d.warm && !d.drop && head && head !== exId && remaining(head)) openExId = head; // fin du tour de superset
+      else {
+        // exercice terminé => on passe au suivant
+        const workDone = done.filter(isWork).length + (d.warm || d.drop ? 0 : 1);
+        if (p && workDone >= p.target_sets) {
+          const next = order.find((id) => id !== exId && remaining(id));
+          if (next) openExId = next;
+        }
       }
       drafts.delete(exId);
       renderSession(root, w.id);

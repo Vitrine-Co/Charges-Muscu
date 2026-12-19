@@ -96,9 +96,9 @@ export function renderToday(root) {
     main = `<section class="card hero">
         <p class="eyebrow">Au programme aujourd'hui</p>
         <h2 class="hero-title">${esc(day.label)}</h2>
-        ${day.items.length ? `<ol class="plan-list">${day.items.map((it) => `
-          <li><button class="plan-pic" data-photo="${it.exercise_id}" aria-label="Photos : ${esc(exerciseName(it.exercise_id))}">${thumb(it.exercise_id)}</button>
-            <span>${esc(exerciseName(it.exercise_id))}<small>${fmtTarget(it)}</small>${adviceLine(it)}</span></li>`).join('')}</ol>`
+        ${day.items.length ? `<ol class="plan-list">${day.items.map((it, i, arr) => `
+          <li class="${it.superset_next ? 'ss-a' : ''} ${arr[i - 1]?.superset_next ? 'ss-b' : ''}"><button class="plan-pic" data-photo="${it.exercise_id}" aria-label="Photos : ${esc(exerciseName(it.exercise_id))}">${thumb(it.exercise_id)}</button>
+            <span>${esc(exerciseName(it.exercise_id))}<small>${it.superset_next || arr[i - 1]?.superset_next ? '🔗 ' : ''}${fmtTarget(it)}</small>${adviceLine(it)}</span></li>`).join('')}</ol>`
           : '<p class="muted">Aucun exercice prévu pour ce jour.</p>'}
         ${doneToday.length ? `<p class="ok-line">✔ Déjà une séance enregistrée aujourd'hui</p>` : ''}
         <button class="btn btn-primary btn-xl" data-start="${day.id}">Commencer la séance</button>

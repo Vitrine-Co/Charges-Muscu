@@ -121,7 +121,7 @@ export function renderWorkout(root, id) {
     <section class="kpis">
       <div class="kpi"><span>${w.rpe ?? '–'}</span><small>RPE</small></div>
       <div class="kpi"><span>${w.duration_min ?? '–'}</span><small>minutes</small></div>
-      <div class="kpi"><span>${sets.filter((s) => !s.is_warmup).length}</span><small>séries</small></div>
+      <div class="kpi"><span>${sets.filter((s) => !s.is_warmup && !s.is_dropset).length}</span><small>séries</small></div>
       <div class="kpi"><span>${fmtNum(vol / 1000, 2)}</span><small>tonnes</small></div>
     </section>
     ${w.notes ? `<section class="card note"><p>${esc(w.notes)}</p></section>` : ''}
@@ -131,7 +131,7 @@ export function renderWorkout(root, id) {
       <h2>${esc(exerciseName(exId))}</h2>
       <table class="sets-table"><thead><tr><th>#</th><th>Charge</th><th>Reps</th><th>1RM est.</th></tr></thead><tbody>
       ${list.map((s) => `<tr class="${s.is_warmup ? 'warm' : ''}">
-        <td>${s.is_warmup ? 'É' : ++n}</td><td>${fmtNum(s.weight_kg, 2)} kg</td><td>${s.reps}${isTimed(s.exercise_id) ? ' s' : ''}</td>
+        <td>${s.is_warmup ? 'É' : s.is_dropset ? '↘' : ++n}</td><td>${fmtNum(s.weight_kg, 2)} kg</td><td>${s.reps}${isTimed(s.exercise_id) ? ' s' : ''}</td>
         <td>${s.is_warmup || isTimed(s.exercise_id) || !(Number(s.weight_kg) > 0) ? '–' : round(e1rm(s.weight_kg, s.reps))}${prSetIds.has(s.id) ? ' <span class="tag pr">🏆 record</span>' : ''}</td></tr>`).join('')}
       </tbody></table></section>`;
     }).join('')}

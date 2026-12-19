@@ -94,6 +94,7 @@ export function renderProgram(root, ownerId) {
               <label>Repos (s)<input type="number" inputmode="numeric" min="0" max="900" step="15" data-f="rest_seconds" value="${it.rest_seconds}"></label>
             </div>
             <input class="item-note" data-f="notes" maxlength="200" value="${esc(it.notes || '')}" placeholder="Consigne (ex. tempo 3-1-1)" aria-label="Consigne">
+            ${db.v5 && i < d.items.length - 1 ? `<label class="chip-toggle ss-toggle"><input type="checkbox" data-f="superset_next" ${it.superset_next ? 'checked' : ''}><span>🔗 Superset avec le suivant</span></label>` : ''}
           </li>`).join('')}</ol>
         <div class="row-2">
           <button class="btn btn-ghost" data-add-item>＋ Exercice</button>
@@ -117,7 +118,8 @@ export function renderProgram(root, ownerId) {
   root.querySelectorAll('.d-label').forEach((i) => i.addEventListener('input', () => { dayOf(i).label = i.value; }));
   root.querySelectorAll('[data-f]').forEach((inp) => inp.addEventListener('input', () => {
     const it = itemOf(inp), f = inp.dataset.f;
-    it[f] = ['target_sets', 'rest_seconds'].includes(f) ? Number(inp.value)
+    it[f] = inp.type === 'checkbox' ? inp.checked
+      : ['target_sets', 'rest_seconds'].includes(f) ? Number(inp.value)
       : f === 'target_weight_kg' ? toNum(inp.value) : inp.value;
   }));
   root.querySelectorAll('[data-move]').forEach((b) => b.addEventListener('click', () => {
@@ -201,6 +203,7 @@ function saveDraft() {
       target_reps: String(it.target_reps || '8-12').slice(0, 10),
       target_weight_kg: it.target_weight_kg == null || Number.isNaN(it.target_weight_kg) || it.target_weight_kg < 0 ? null : Number(it.target_weight_kg),
       rest_seconds: Math.max(0, Math.min(900, Number(it.rest_seconds) || 0)), notes: it.notes?.trim() || null,
+      ...(db.v5 ? { superset_next: !!it.superset_next && i < d.items.length - 1 } : {}),
     }));
   }
 }

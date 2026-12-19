@@ -1,5 +1,5 @@
 // Éditeur de programme : utilisable par l'athlète ET par son coach.
-import { db, save, remove, programOf, exerciseName, nameOf } from '../store.js';
+import { db, save, remove, programOf, exerciseName, nameOf, isTimed } from '../store.js';
 import { esc, toast, confirmDialog } from '../ui.js';
 import { thumb } from '../exo-img.js';
 import { uuid, WEEKDAYS, toNum, toField } from '../calc.js';
@@ -89,7 +89,7 @@ export function renderProgram(root, ownerId) {
               </span></div>
             <div class="item-grid">
               <label>Séries<input type="number" inputmode="numeric" min="1" max="20" data-f="target_sets" value="${it.target_sets}"></label>
-              <label>Reps<input data-f="target_reps" maxlength="10" value="${esc(it.target_reps)}"></label>
+              <label>${isTimed(it.exercise_id) ? 'Secondes' : 'Reps'}<input data-f="target_reps" maxlength="10" value="${esc(it.target_reps)}"></label>
               <label>Kg<input type="text" inputmode="decimal" autocomplete="off" data-f="target_weight_kg" value="${toField(it.target_weight_kg)}" placeholder="—"></label>
               <label>Repos (s)<input type="number" inputmode="numeric" min="0" max="900" step="15" data-f="rest_seconds" value="${it.rest_seconds}"></label>
             </div>
@@ -140,7 +140,7 @@ export function renderProgram(root, ownerId) {
     const d = dayOf(b);
     openExercisePicker({ onPick: (ex) => {
       d.items.push({ id: uuid(), program_day_id: d.id, exercise_id: ex.id, position: d.items.length,
-        target_sets: 3, target_reps: '8-12', target_weight_kg: null, rest_seconds: 90, notes: '' });
+        target_sets: 3, target_reps: isTimed(ex.id) ? '30-60' : '8-12', target_weight_kg: null, rest_seconds: isTimed(ex.id) ? 60 : 90, notes: '' });
       rerender();
     } });
   }));

@@ -1,5 +1,5 @@
 // Onglet "Séance" : le programme du jour, la semaine en cours, le cardio, les notifications.
-import { db, save, remove, programOf, workoutsOf, cardioOf, setsOfWorkout, exerciseName, linkedPeople,
+import { db, save, remove, programOf, workoutsOf, cardioOf, setsOfWorkout, exerciseName, linkedPeople, isTimed, fmtReps,
   unreadCount, markNotificationsRead } from '../store.js';
 import { state } from '../state.js';
 import { esc, fmtDateLong, openSheet, toast, confirmDialog } from '../ui.js';
@@ -58,13 +58,13 @@ export function openPastSheet() {
 }
 
 const fmtTarget = (it) =>
-  `${it.target_sets} × ${esc(it.target_reps)}${it.target_weight_kg ? ` · ${fmtNum(it.target_weight_kg, 2)} kg` : ''}`;
+  `${it.target_sets} × ${esc(fmtReps(it.exercise_id, it.target_reps))}${it.target_weight_kg ? ` · ${fmtNum(it.target_weight_kg, 2)} kg` : ''}`;
 
 // Charge conseillée pour la séance du jour (en jaune si on monte)
 function adviceLine(it) {
   const a = advise(db.me, it.exercise_id, it);
   if (a.kind === 'first') return '';
-  const what = a.w ? `${fmtNum(a.w, 2)} kg × ${a.r}` : `${a.r} répétitions`;
+  const what = a.w ? `${fmtNum(a.w, 2)} kg × ${a.r}${isTimed(it.exercise_id) ? ' s' : ''}` : isTimed(it.exercise_id) ? `${a.r} secondes` : `${a.r} répétitions`;
   return `<small class="advice-inline advice-${a.kind}">${ADVICE_ICON[a.kind]} Conseil : ${what}</small>`;
 }
 

@@ -1,5 +1,5 @@
 // Onglet Historique : liste des séances + détail avec commentaires du coach.
-import { db, save, remove, workoutsOf, cardioOf, setsOfWorkout, setsOf, exerciseName, commentsOf, nameOf, isAssisted } from '../store.js';
+import { db, save, remove, workoutsOf, cardioOf, setsOfWorkout, setsOf, exerciseName, commentsOf, nameOf, isAssisted, isTimed } from '../store.js';
 import { esc, toast, confirmDialog, openSheet } from '../ui.js';
 import { openImportSheet } from './import.js';
 import { fmtShort, fmtMonth, fmtNum, setVolume, e1rm, round, computeRecords, uuid, parseDate } from '../calc.js';
@@ -131,8 +131,8 @@ export function renderWorkout(root, id) {
       <h2>${esc(exerciseName(exId))}</h2>
       <table class="sets-table"><thead><tr><th>#</th><th>Charge</th><th>Reps</th><th>1RM est.</th></tr></thead><tbody>
       ${list.map((s) => `<tr class="${s.is_warmup ? 'warm' : ''}">
-        <td>${s.is_warmup ? 'É' : ++n}</td><td>${fmtNum(s.weight_kg, 2)} kg</td><td>${s.reps}</td>
-        <td>${s.is_warmup ? '–' : round(e1rm(s.weight_kg, s.reps))}${prSetIds.has(s.id) ? ' <span class="tag pr">🏆 record</span>' : ''}</td></tr>`).join('')}
+        <td>${s.is_warmup ? 'É' : ++n}</td><td>${fmtNum(s.weight_kg, 2)} kg</td><td>${s.reps}${isTimed(s.exercise_id) ? ' s' : ''}</td>
+        <td>${s.is_warmup || isTimed(s.exercise_id) || !(Number(s.weight_kg) > 0) ? '–' : round(e1rm(s.weight_kg, s.reps))}${prSetIds.has(s.id) ? ' <span class="tag pr">🏆 record</span>' : ''}</td></tr>`).join('')}
       </tbody></table></section>`;
     }).join('')}
     ${cardio.map((c) => `<section class="card"><b>🏃 ${esc(CARDIO[c.machine] || c.machine)}</b> · ${fmtNum(c.duration_min)} min${c.distance_km ? ` · ${fmtNum(c.distance_km, 2)} km` : ''}${c.avg_hr ? ` · FC ${c.avg_hr}` : ''}${c.max_hr ? `/${c.max_hr}` : ''} bpm</section>`).join('')}

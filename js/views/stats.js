@@ -1,6 +1,6 @@
 // Onglet Stats : régularité, volume, progression par exercice (1RM Epley), records, corps.
 // Graphiques : Chart.js (copie locale dans vendor/).
-import { db, save, remove, workoutsOf, setsOf, cardioOf, bodyOf, exerciseName, nameOf, readableUserIds, isAssisted } from '../store.js';
+import { db, save, remove, workoutsOf, setsOf, cardioOf, bodyOf, exerciseName, nameOf, readableUserIds, isAssisted, isTimed, fmtSet } from '../store.js';
 import { esc, openSheet, toast, confirmDialog } from '../ui.js';
 import { e1rm, round, fmtNum, setVolume, isoDate, mondayOf, parseDate, fmtDay, computeRecords, uuid, toNum, toField } from '../calc.js';
 import { currentSubject, subjectChipsHtml, bindSubjectChips } from './people.js';
@@ -55,10 +55,12 @@ function exerciseSeries(uid, exId) {
   for (const s of setsOf(uid)) {
     if (s.exercise_id !== exId || s.is_warmup || !s.reps) continue;
     const w = wById.get(s.workout_id); if (!w) continue;
-    const p = per.get(w.performed_on) || { date: w.performed_on, best: 0, max: 0, best1: null };
+    const p = per.get(w.performed_on) || { date: w.performed_on, best: 0, max: 0, best1: null, reps: 0, minW: Infinity };
     const est = e1rm(s.weight_kg, s.reps);
     if (est > p.best) { p.best = est; p.best1 = s; }
     p.max = Math.max(p.max, Number(s.weight_kg));
+    p.minW = Math.min(p.minW, Number(s.weight_kg));
+    if (s.reps > p.reps) { p.reps = s.reps; if (!p.best1 || est <= 0) p.best1 = s; }
     per.set(w.performed_on, p);
   }
   return [...per.values()].sort((a, b) => a.date.localeCompare(b.date));
@@ -166,7 +168,7 @@ export function renderStats(root) {
         <label class="field"><span class="sr-only">Exercice</span>
           <select id="ex-select">${exList.map((id) => `<option value="${id}" ${id === selectedEx ? 'selected' : ''}>${esc(exerciseName(id))}</option>`).join('')}</select></label>
         <div class="chart-box"><canvas id="ch-ex" aria-label="Progression sur l'exercice"></canvas></div>
-        <p class="muted small">1RM estimé (Epley) = charge × (1 + reps / 30), meilleure série de chaque séance.</p>
+        <p class="muted small" id="ex-caption">1RM estimé (Epley) = charge × (1 + reps / 30), meilleure série de chaque séance.</p>
         <details class="data-table"><summary>Voir les données</summary><div id="ex-table"></div></details>`
         : '<p class="muted">Enregistre des séries pour voir ta progression.</p>'}
     </section>
@@ -231,20 +233,35 @@ export function renderStats(root) {
     const series = Object.fromEntries(ids.map((id) => [id, exerciseSeries(id, selectedEx)]));
     const dates = [...new Set(ids.flatMap((id) => series[id].map((p) => p.date)))].sort();
     const lookup = (id, key) => dates.map((d) => { const p = series[id].find((x) => x.date === d); return p ? round(p[key] * 10) / 10 : null; });
+    // ce qu'on suit selon l'exercice : 1RM (charge), durée (gainage), répétitions (poids du corps), assistance
+    const mode = isTimed(selectedEx) ? 'time' : isAssisted(selectedEx) ? 'assist'
+      : ids.every((id) => series[id].every((p) => p.max === 0)) ? 'reps' : 'load';
+    const M = {
+      time: { key: 'reps', label: 'Durée max', unit: 's' },
+      reps: { key: 'reps', label: 'Répétitions max', unit: 'reps' },
+      assist: { key: 'minW', label: 'Assistance (plus bas = plus fort)', unit: 'kg' },
+      load: { key: 'best', label: '1RM estimé', unit: 'kg' },
+    }[mode];
+    const cap = root.querySelector('#ex-caption');
+    if (cap && mode !== 'load') cap.textContent = { time: 'Durée la plus longue tenue à chaque séance.', reps: 'Plus grand nombre de répétitions en une série, à chaque séance.', assist: "Assistance la plus faible utilisée à chaque séance : plus c'est bas, plus tu es fort." }[mode];
     const datasets = [];
     ids.forEach((id) => {
-      datasets.push({ label: cmp ? `${labelOf(id)} · 1RM estimé` : '1RM estimé', data: lookup(id, 'best'), borderColor: colorOf(id), backgroundColor: colorOf(id),
+      datasets.push({ label: cmp ? `${labelOf(id)} · ${M.label}` : M.label, data: lookup(id, M.key), borderColor: colorOf(id), backgroundColor: colorOf(id),
         borderWidth: 2, pointRadius: 4, pointHoverRadius: 7, pointBorderColor: SURFACE, pointBorderWidth: 2, spanGaps: true, tension: 0.2 });
-      if (!cmp) datasets.push({ label: 'Charge max', data: lookup(id, 'max'), borderColor: colorOf(id), backgroundColor: colorOf(id),
+      if (!cmp && mode === 'load') datasets.push({ label: 'Charge max', data: lookup(id, 'max'), borderColor: colorOf(id), backgroundColor: colorOf(id),
         borderWidth: 2, borderDash: [6, 4], pointRadius: 0, pointHoverRadius: 5, spanGaps: true, tension: 0.2 });
     });
-    const o = baseOptions({ legend: true, yTitle: 'kg' });
-    o.plugins.tooltip.callbacks = { label: (c) => c.parsed.y == null ? null : ` ${c.dataset.label} : ${fmtNum(c.parsed.y, 1)} kg` };
+    const o = baseOptions({ legend: true, yTitle: M.unit });
+    o.plugins.tooltip.callbacks = { label: (c) => c.parsed.y == null ? null : ` ${c.dataset.label} : ${fmtNum(c.parsed.y, 1)} ${M.unit}` };
     charts.push(new window.Chart(root.querySelector('#ch-ex'), { type: 'line', data: { labels: dates.map(fmtDay), datasets }, options: o }));
 
     const mine = series[uid];
-    root.querySelector('#ex-table').innerHTML = `<table class="sets-table"><thead><tr><th>Date</th><th>Meilleure série</th><th>1RM est.</th><th>Max</th></tr></thead><tbody>
+    root.querySelector('#ex-table').innerHTML = mode === 'load'
+      ? `<table class="sets-table"><thead><tr><th>Date</th><th>Meilleure série</th><th>1RM est.</th><th>Max</th></tr></thead><tbody>
       ${mine.slice().reverse().map((p) => `<tr><td>${fmtDay(p.date)}</td><td>${fmtNum(p.best1.weight_kg, 2)}×${p.best1.reps}</td><td>${round(p.best)}</td><td>${fmtNum(p.max, 2)}</td></tr>`).join('')}
+      </tbody></table>`
+      : `<table class="sets-table"><thead><tr><th>Date</th><th>${esc(M.label)}</th><th>Meilleure série</th></tr></thead><tbody>
+      ${mine.slice().reverse().map((p) => `<tr><td>${fmtDay(p.date)}</td><td>${fmtNum(p[M.key], 2)} ${M.unit}</td><td>${esc(fmtSet(p.best1))}</td></tr>`).join('')}
       </tbody></table>`;
   }
 

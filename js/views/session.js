@@ -1,6 +1,6 @@
 // Écran de saisie pendant la séance : pensé pour une main, gros boutons,
 // valeurs reprises de la dernière fois, minuteur de repos automatique.
-import { db, save, remove, setsOfWorkout, exerciseName, lastPerformance, cardioOf, isAssisted } from '../store.js';
+import { db, save, remove, setsOfWorkout, exerciseName, lastPerformance, cardioOf, isAssisted, isTimed, fmtSet, fmtReps } from '../store.js';
 import { esc, openSheet, toast, confirmDialog, buzz } from '../ui.js';
 import { photoStrip, thumb } from '../exo-img.js';
 import { advise, ADVICE_ICON } from '../progression.js';
@@ -125,7 +125,8 @@ export function renderSession(root, workoutId) {
     const done = sets.filter((s) => s.exercise_id === exId);
     const workCount = done.filter((s) => !s.is_warmup).length;
     const isOpen = exId === openExId;
-    const target = p ? `${p.target_sets} × ${esc(p.target_reps)}${p.target_weight_kg ? ` · ${fmtNum(p.target_weight_kg, 2)} kg` : ''} · repos ${Math.floor(p.rest_seconds / 60)}:${String(p.rest_seconds % 60).padStart(2, '0')}` : 'Hors programme';
+    const timed = isTimed(exId);
+    const target = p ? `${p.target_sets} × ${esc(fmtReps(exId, p.target_reps))}${p.target_weight_kg ? ` · ${fmtNum(p.target_weight_kg, 2)} kg` : ''} · repos ${Math.floor(p.rest_seconds / 60)}:${String(p.rest_seconds % 60).padStart(2, '0')}` : 'Hors programme';
     const complete = p && workCount >= p.target_sets;
     let body = '';
     if (isOpen) {
@@ -137,7 +138,7 @@ export function renderSession(root, workoutId) {
         ${photoStrip(exId, w.user_id)}
         ${!done.length ? (() => { const a = advise(w.user_id, exId, p, w.id); return `<p class="advice advice-${a.kind}"><span aria-hidden="true">${ADVICE_ICON[a.kind]}</span> ${esc(a.text)}</p>`; })() : ''}
         ${last ? `<p class="last-time"><span>Dernière fois, ${fmtDay(last.workout.performed_on)}</span>
-          ${last.sets.map((s) => `<b class="${s.is_warmup ? 'warm' : ''}">${fmtNum(s.weight_kg, 2)}×${s.reps}</b>`).join(' ')}</p>` : '<p class="last-time"><span>Première fois sur cet exercice</span></p>'}
+          ${last.sets.map((s) => `<b class="${s.is_warmup ? 'warm' : ''}">${esc(fmtSet(s))}</b>`).join(' ')}</p>` : '<p class="last-time"><span>Première fois sur cet exercice</span></p>'}
         ${p?.notes ? `<p class="coach-note">📝 ${esc(p.notes)}</p>` : ''}
         ${done.length ? `<ol class="set-list">${done.map((s, i) => {
           const est = e1rm(s.weight_kg, s.reps);
@@ -145,8 +146,8 @@ export function renderSession(root, workoutId) {
           if (!s.is_warmup) best = Math.max(best, est);
           return `<li><button class="set-row" data-edit="${s.id}">
             <span class="set-n">${s.is_warmup ? 'É' : i + 1 - done.slice(0, i).filter((x) => x.is_warmup).length}</span>
-            <span class="set-val">${fmtNum(s.weight_kg, 2)} kg × ${s.reps}</span>
-            <span class="set-1rm">${pr ? '🏆 ' : ''}${s.is_warmup ? 'échauff.' : `1RM ${round(est)}`}</span></button></li>`;
+            <span class="set-val">${timed ? esc(fmtSet(s)) : `${fmtNum(s.weight_kg, 2)} kg × ${s.reps}`}</span>
+            <span class="set-1rm">${pr ? '🏆 ' : ''}${s.is_warmup ? 'échauff.' : timed ? 'tenu' : `1RM ${round(est)}`}</span></button></li>`;
         }).join('')}</ol>` : ''}
         <div class="entry">
           <div class="stepper" data-field="w">
@@ -158,11 +159,11 @@ export function renderSession(root, workoutId) {
             </div>
           </div>
           <div class="stepper" data-field="r">
-            <span class="stepper-label">Répétitions</span>
+            <span class="stepper-label">${timed ? 'Durée (secondes)' : 'Répétitions'}</span>
             <div class="stepper-row">
-              <button class="step" data-delta="-1" aria-label="Une répétition de moins">−</button>
-              <input class="step-input" type="number" inputmode="numeric" step="1" min="0" value="${d.r}" aria-label="Répétitions">
-              <button class="step" data-delta="1" aria-label="Une répétition de plus">+</button>
+              <button class="step" data-delta="-1" aria-label="${timed ? '5 secondes de moins' : 'Une répétition de moins'}">−</button>
+              <input class="step-input" type="number" inputmode="numeric" step="1" min="0" max="${timed ? 300 : 999}" value="${d.r}" aria-label="${timed ? 'Durée en secondes' : 'Répétitions'}">
+              <button class="step" data-delta="1" aria-label="${timed ? '5 secondes de plus' : 'Une répétition de plus'}">+</button>
             </div>
           </div>
           <label class="chip-toggle"><input type="checkbox" class="warm-toggle" ${d.warm ? 'checked' : ''}><span>Échauffement</span></label>
@@ -218,7 +219,7 @@ export function renderSession(root, workoutId) {
       const input = st.querySelector('input');
       st.querySelectorAll('.step').forEach((b) => b.addEventListener('click', () => {
         const cur = toNum(input.value) || 0, dir = Number(b.dataset.delta);
-        const v = field === 'w' ? adjust(exId, cur, dir) : Math.max(0, cur + dir);
+        const v = field === 'w' ? adjust(exId, cur, dir) : Math.max(0, cur + dir * (isTimed(exId) ? 5 : 1));
         input.value = toField(v); d[field] = v; buzz(10);
       }));
       input.addEventListener('input', () => { d[field] = toNum(input.value) ?? 0; });
@@ -232,7 +233,8 @@ export function renderSession(root, workoutId) {
       primeAudio();
       const weight = Number(d.w), reps = Math.round(Number(d.r));
       if (Number.isNaN(weight)) { toast('Charge invalide (ex. 62,5)', 'error'); return; }
-      if (!(reps > 0)) { toast('Indique le nombre de répétitions', 'error'); return; }
+      if (!(reps > 0)) { toast(isTimed(exId) ? 'Indique la durée en secondes' : 'Indique le nombre de répétitions', 'error'); return; }
+      if (reps > 300) { toast(isTimed(exId) ? 'Maximum 300 secondes (5 min) par série' : 'Maximum 300 répétitions', 'error'); return; }
       if (weight < 0 || weight > 1000) { toast('Charge invalide', 'error'); return; }
       const done = sets.filter((s) => s.exercise_id === exId);
       const goalsBefore = goalsOf(db.me).filter((g) => g.kind === 'charge' && g.exercise_id === exId && !progressOf(g).done);
@@ -302,7 +304,7 @@ function editSet(s, onDone) {
       <h2>${esc(exerciseName(s.exercise_id))}</h2>
       <div class="row-2">
         <label class="field">Charge (kg)<input name="w" type="text" inputmode="decimal" autocomplete="off" value="${toField(s.weight_kg)}"></label>
-        <label class="field">Répétitions<input name="r" type="number" inputmode="numeric" min="0" value="${s.reps}"></label>
+        <label class="field">${isTimed(s.exercise_id) ? 'Durée (s)' : 'Répétitions'}<input name="r" type="number" inputmode="numeric" min="0" max="300" value="${s.reps}"></label>
       </div>
       <label class="check"><input type="checkbox" name="warm" ${s.is_warmup ? 'checked' : ''}> Série d'échauffement</label>
       <button class="btn btn-primary btn-xl">Enregistrer</button>

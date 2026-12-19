@@ -11,7 +11,7 @@
 // =====================================================================
 import { supa } from './supa.js';
 import * as idb from './idb.js';
-import { byDateDesc } from './calc.js';
+import { byDateDesc, fmtNum } from './calc.js';
 
 const TABLES = ['workouts', 'workout_sets', 'cardio_sessions', 'body_measurements',
   'exercises', 'comments', 'programs', 'program_days', 'program_exercises', 'machine_photos', 'goals', 'messages'];
@@ -325,6 +325,15 @@ export const exerciseOf = (id) => db.exercises.find((e) => e.id === id);
 export const exerciseName = (id) => exerciseOf(id)?.name || 'Exercice supprimé';
 // Machine assistée (tractions / dips assistés) : moins de kilos = plus dur
 export const isAssisted = (id) => /assist/i.test(exerciseOf(id)?.name || '');
+// Exercice tenu (gainage, chaise…) : le champ « reps » contient des SECONDES
+export const isTimed = (id) => /gainage|planche|plank|chaise|isom|hollow|wall ?sit/i.test(exerciseOf(id)?.name || '');
+// « 52,5×8 » ou « 45 s » / « 45 s +10 kg » pour un exercice tenu
+export function fmtSet(s) {
+  const w = Number(s.weight_kg) || 0;
+  return isTimed(s.exercise_id) ? `${s.reps} s${w ? ` +${fmtNum(w, 2)} kg` : ''}` : `${fmtNum(w, 2)}×${s.reps}`;
+}
+// Objectif de reps affiché : « 8-12 » ou « 30-60 s »
+export const fmtReps = (exId, text) => `${text}${isTimed(exId) && /\d$/.test(String(text)) ? ' s' : ''}`;
 
 export const workoutsOf = (uid) => db.workouts.filter((w) => w.user_id === uid).sort(byDateDesc);
 export const setsOfWorkout = (wid) =>

@@ -2,7 +2,7 @@
 //  - toutes les séries réussies en haut de la fourchette de reps  -> on monte la charge
 //  - séries faites mais pas toutes en haut de la fourchette       -> même charge, une rép de plus
 //  - séries ratées (sous le bas de la fourchette)                 -> même charge ; ratée 2 fois de suite -> on baisse de ~10 %
-import { db, lastPerformance, isAssisted } from './store.js';
+import { db, lastPerformance, isAssisted, isTimed } from './store.js';
 import { adjust, progressUp, snap } from './loads.js';
 import { fmtNum } from './calc.js';
 
@@ -54,7 +54,7 @@ export function advise(uid, exId, plan, excludeWorkoutId) {
   if (!lastWork.length) {
     const r = repRange(plan?.target_reps);
     return {
-      w: Number(plan?.target_weight_kg || 0), r: r?.min || 8, kind: 'first',
+      w: Number(plan?.target_weight_kg || 0), r: r?.min || (isTimed(exId) ? 30 : 8), kind: 'first',
       text: plan?.target_weight_kg ? `Première fois : commence à ${kg(plan.target_weight_kg)}.` : 'Première fois : prends une charge que tu peux faire proprement.',
     };
   }
@@ -65,11 +65,13 @@ export function advise(uid, exId, plan, excludeWorkoutId) {
   const v = verdict(lastWork, range, targetSets, assisted);
   const reps = v.atTop.map((x) => x.reps);
   const same = reps.every((r) => r === reps[0]);
-  const done = (same ? `${reps.length} × ${reps[0]}` : `${reps.join(', ')} répétitions`) + (v.top ? ` à ${kg(v.top)}` : '');
+  const timed = isTimed(exId);
+  const unit = timed ? ' s' : '';
+  const done = (same ? `${reps.length} × ${reps[0]}${unit}` : `${reps.join(', ')}${timed ? ' secondes' : ' répétitions'}`) + (v.top ? ` à ${kg(v.top)}` : '');
 
-  if (v.top === 0) { // poids du corps : on ajoute des répétitions
-    const r = v.kind === 'fail' ? v.minReps : v.minReps + 1;
-    return { w: 0, r, kind: 'reps', text: `La dernière fois : ${done}. Vise ${r} répétitions par série.` };
+  if (v.top === 0) { // poids du corps : on ajoute des répétitions (ou 5 secondes pour un exercice tenu)
+    const r = v.kind === 'fail' ? v.minReps : v.minReps + (timed ? 5 : 1);
+    return { w: 0, r, kind: 'reps', text: `La dernière fois : ${done}. ${timed ? `Tiens ${r} secondes` : `Vise ${r} répétitions`} par série.` };
   }
   if (v.kind === 'up' && assisted) {
     const w = adjust(exId, v.top, -1);

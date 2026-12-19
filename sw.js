@@ -1,7 +1,7 @@
 // Service worker : garde une copie de l'appli sur le téléphone pour qu'elle
 // s'ouvre sans réseau. Les DONNÉES, elles, sont gérées par js/store.js (IndexedDB).
 // 👉 Après chaque mise en ligne d'une nouvelle version, change le numéro ci-dessous.
-const VERSION = 'charge-v23';
+const VERSION = 'charge-v24';
 
 const APP_FILES = [
   './', './index.html', './manifest.webmanifest', './css/app.css',

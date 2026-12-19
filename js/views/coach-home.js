@@ -1,7 +1,7 @@
 // Accueil du coach : un tableau de bord par athlète (séance en cours, semaine, dernière séance, raccourcis).
-import { workoutsOf, setsOfWorkout, programOf, linkedPeople, cardioOf } from '../store.js';
+import { workoutsOf, setsOfWorkout, programOf, plannedDay, isRotation, linkedPeople, cardioOf } from '../store.js';
 import { esc } from '../ui.js';
-import { isoDate, mondayOf, WEEKDAYS, fmtShort, fmtNum, setVolume, isoWeekday } from '../calc.js';
+import { isoDate, mondayOf, WEEKDAYS, fmtShort, fmtNum, setVolume } from '../calc.js';
 import { setSubject } from './people.js';
 import { unreadMessages } from './messages.js';
 
@@ -30,7 +30,7 @@ export function weekStripHtml(uid) {
   return Array.from({ length: 7 }, (_, i) => {
     const d = new Date(monday); d.setDate(monday.getDate() + i);
     const ds = isoDate(d);
-    const planned = prog?.days.find((x) => x.weekday === i + 1);
+    const planned = isRotation(prog) ? null : prog?.days.find((x) => x.weekday === i + 1);
     const did = ws.some((w) => w.performed_on === ds && setsOfWorkout(w.id).length);
     const cardio = cs.some((c) => c.performed_on === ds);
     return `<li class="wd ${ds === today ? 'is-today' : ''} ${did ? 'did' : ''} ${cardio ? 'cardio' : ''}">
@@ -47,7 +47,7 @@ function athleteCard(p) {
   const monday = isoDate(mondayOf(new Date()));
   const weekW = workoutsOf(p.id).filter((w) => w.performed_on >= monday && setsOfWorkout(w.id).length);
   const ton = weekW.reduce((t, w) => t + setsOfWorkout(w.id).reduce((s, x) => s + setVolume(x), 0), 0);
-  const todayPlan = prog?.days.find((d) => d.weekday === isoWeekday());
+  const todayPlan = plannedDay(prog, p.id);
   const unread = unreadMessages(p.id);
   return `<section class="card athlete-card stack-tight">
     <div class="ath-head">

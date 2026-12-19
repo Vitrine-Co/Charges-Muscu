@@ -25,7 +25,7 @@ export function renderProfile(root) {
   const notifState = !('Notification' in window) ? 'unsupported' : Notification.permission;
 
   const progSummary = (prog) => prog
-    ? prog.days.map((d) => `${WEEKDAYS[d.weekday].slice(0, 3)}. ${esc(d.label)}`).join(' · ')
+    ? prog.days.map((d) => (prog.program.mode === 'rotation' ? esc(d.label) : `${WEEKDAYS[d.weekday].slice(0, 3)}. ${esc(d.label)}`)).join(prog.program.mode === 'rotation' ? ' → ' : ' · ')
     : 'Aucun programme';
 
   root.innerHTML = `

@@ -78,6 +78,8 @@ function deliver(ics) {
 export function reminderSectionHtml() {
   const prog = programOf(db.me);
   if (!prog?.days.length) return '';
+  if (prog.program.mode === 'rotation') return `<section class="card stack-tight"><h2>Rappel de séance</h2>
+    <p class="muted small">Ton programme tourne en rotation, sans jour fixe : le rappel dans le calendrier n'est disponible que pour un programme à la semaine.</p></section>`;
   const s = getSettings();
   return `<section class="card stack" id="reminder">
     <h2>Rappel de séance</h2>

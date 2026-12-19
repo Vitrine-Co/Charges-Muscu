@@ -56,6 +56,7 @@ export function renderProgram(root, ownerId) {
   }
   if (!draft || draftOwner !== ownerId) loadDraft(ownerId);
   const used = new Set(draft.days.map((d) => d.weekday));
+  const rot = draft.mode === 'rotation';
 
   root.innerHTML = `
     <a class="back" href="#/profile" id="back">‹ Profil</a>
@@ -68,14 +69,18 @@ export function renderProgram(root, ownerId) {
       <button class="btn btn-ghost" id="use-default">Utiliser le split de départ</button></section>` : ''}
     <section class="card stack">
       <label class="field">Nom du programme<input id="p-name" maxlength="60" value="${esc(draft.name)}"></label>
+      ${db.v5 ? `<fieldset class="field"><legend>Organisation</legend><div class="chips">
+        <label class="chip-radio"><input type="radio" name="p-mode" value="week" ${rot ? '' : 'checked'}><span>Jours fixes</span></label>
+        <label class="chip-radio"><input type="radio" name="p-mode" value="rotation" ${rot ? 'checked' : ''}><span>Rotation</span></label></div>
+        <small class="muted">${rot ? "Les séances s'enchaînent dans l'ordre (ex. Push → Pull → Legs → Push…), quel que soit le jour." : 'Chaque séance a son jour de la semaine.'}</small></fieldset>` : ''}
       <label class="field">Consignes générales<textarea id="p-notes" rows="2" maxlength="1000" placeholder="ex. +2,5 kg quand toutes les séries sont réussies">${esc(draft.notes || '')}</textarea></label>
     </section>
     ${draft.days.sort((a, b) => a.weekday - b.weekday).map((d) => `
       <section class="card day-card" data-day="${d.id}">
         <div class="row-2">
-          <label class="field">Jour
+          <label class="field">${rot ? 'Ordre' : 'Jour'}
             <select class="d-weekday">${WEEKDAYS.slice(1).map((n, i) =>
-              `<option value="${i + 1}" ${d.weekday === i + 1 ? 'selected' : ''} ${used.has(i + 1) && d.weekday !== i + 1 ? 'disabled' : ''}>${n}</option>`).join('')}</select>
+              `<option value="${i + 1}" ${d.weekday === i + 1 ? 'selected' : ''} ${used.has(i + 1) && d.weekday !== i + 1 ? 'disabled' : ''}>${rot ? `Séance ${i + 1}` : n}</option>`).join('')}</select>
           </label>
           <label class="field">Séance<input class="d-label" maxlength="40" value="${esc(d.label)}"></label>
         </div>
@@ -114,6 +119,12 @@ export function renderProgram(root, ownerId) {
 
   root.querySelector('#p-name').addEventListener('input', (e) => { draft.name = e.target.value; });
   root.querySelector('#p-notes').addEventListener('input', (e) => { draft.notes = e.target.value; });
+  root.querySelectorAll('[name=p-mode]').forEach((r) => r.addEventListener('change', () => {
+    draft.mode = r.value;
+    // en rotation, on numérote les séances 1, 2, 3… dans l'ordre actuel
+    if (r.value === 'rotation') draft.days.sort((x, y) => x.weekday - y.weekday).forEach((d, i) => { d.weekday = i + 1; });
+    rerender();
+  }));
   root.querySelectorAll('.d-weekday').forEach((s) => s.addEventListener('change', () => { dayOf(s).weekday = Number(s.value); rerender(); }));
   root.querySelectorAll('.d-label').forEach((i) => i.addEventListener('input', () => { dayOf(i).label = i.value; }));
   root.querySelectorAll('[data-f]').forEach((inp) => inp.addEventListener('input', () => {
@@ -160,7 +171,7 @@ export function renderProgram(root, ownerId) {
   root.querySelector('#save-prog').addEventListener('click', () => {
     if (!draft.name.trim()) { toast('Donne un nom au programme', 'error'); return; }
     if (draft.days.some((d) => !d.label.trim())) { toast('Chaque jour doit avoir un nom', 'error'); return; }
-    if (new Set(draft.days.map((d) => d.weekday)).size !== draft.days.length) { toast('Deux séances le même jour', 'error'); return; }
+    if (new Set(draft.days.map((d) => d.weekday)).size !== draft.days.length) { toast(draft.mode === 'rotation' ? 'Deux séances au même rang' : 'Deux séances le même jour', 'error'); return; }
     saveDraft();
     toast(isMine ? 'Programme enregistré ✔' : `Programme de ${nameOf(ownerId)} enregistré ✔`, 'ok');
     draft = null;
@@ -180,7 +191,7 @@ function saveDraft() {
   const current = programOf(draftOwner);
   const before = current ? current.days : [];
   save('programs', { id: draft.id, owner_id: draftOwner, name: draft.name.trim(), notes: draft.notes?.trim() || null,
-    is_active: true, updated_at: new Date().toISOString() });
+    is_active: true, updated_at: new Date().toISOString(), ...(db.v5 ? { mode: draft.mode === 'rotation' ? 'rotation' : 'week' } : {}) });
 
   const keepDays = new Set(draft.days.map((d) => d.id));
   before.filter((d) => !keepDays.has(d.id)).forEach((d) => remove('program_days', d.id));

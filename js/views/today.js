@@ -1,5 +1,5 @@
 // Onglet "Séance" : le programme du jour, la semaine en cours, le cardio, les notifications.
-import { db, save, remove, programOf, workoutsOf, cardioOf, setsOfWorkout, exerciseName, linkedPeople, isTimed, fmtReps,
+import { db, save, remove, programOf, plannedDay, isRotation, workoutsOf, cardioOf, setsOfWorkout, exerciseName, linkedPeople, isTimed, fmtReps,
   unreadCount, markNotificationsRead } from '../store.js';
 import { state } from '../state.js';
 import { esc, fmtDateLong, openSheet, toast, confirmDialog } from '../ui.js';
@@ -42,7 +42,7 @@ export function openPastSheet() {
   const form = sheet.el.querySelector('#past-form');
   // présélectionne le jour du programme qui correspond à la date choisie
   const syncDay = () => {
-    const d = prog?.days.find((x) => x.weekday === isoWeekday(parseDate(form.date.value || isoDate())));
+    const d = plannedDay(prog, db.me, form.date.value || isoDate());
     if (d) form.querySelector(`[name=day][value="${d.id}"]`).checked = true;
   };
   form.date.addEventListener('change', syncDay); syncDay();
@@ -75,7 +75,8 @@ export function renderToday(root) {
   if (closed) setTimeout(() => toast(`Ta séance « ${closed.split_label || 'Séance'} » du ${fmtShort(closed.performed_on)} a été clôturée automatiquement.`, 'ok'), 300);
   const prog = programOf(me);
   const wd = isoWeekday();
-  const day = prog?.days.find((d) => d.weekday === wd);
+  const day = plannedDay(prog, me);
+  const rot = isRotation(prog);
   const activeId = activeWorkoutId();
   const active = activeId && db.workouts.find((w) => w.id === activeId);
   const todayStr = isoDate();
@@ -94,7 +95,7 @@ export function renderToday(root) {
       </section>`;
   } else if (day) {
     main = `<section class="card hero">
-        <p class="eyebrow">Au programme aujourd'hui</p>
+        <p class="eyebrow">${rot ? `Rotation · séance ${prog.days.indexOf(day) + 1}/${prog.days.length}` : "Au programme aujourd'hui"}</p>
         <h2 class="hero-title">${esc(day.label)}</h2>
         ${day.items.length ? `<ol class="plan-list">${day.items.map((it, i, arr) => `
           <li class="${it.superset_next ? 'ss-a' : ''} ${arr[i - 1]?.superset_next ? 'ss-b' : ''}"><button class="plan-pic" data-photo="${it.exercise_id}" aria-label="Photos : ${esc(exerciseName(it.exercise_id))}">${thumb(it.exercise_id)}</button>
@@ -134,7 +135,7 @@ export function renderToday(root) {
     <section class="stack-tight">
       <h2 class="section-title">Autre séance</h2>
       <div class="chips">
-        ${others.map((d) => `<button class="chip chip-lg" data-start="${d.id}">${esc(d.label)} <small>${WEEKDAYS[d.weekday].slice(0, 3)}.</small></button>`).join('')}
+        ${others.map((d) => `<button class="chip chip-lg" data-start="${d.id}">${esc(d.label)} ${rot ? '' : `<small>${WEEKDAYS[d.weekday].slice(0, 3)}.</small>`}</button>`).join('')}
         <button class="chip chip-lg" id="free">Séance libre</button>
         <button class="chip chip-lg" id="past">📅 Séance passée</button>
       </div>
@@ -146,7 +147,7 @@ export function renderToday(root) {
   const week = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(monday); d.setDate(monday.getDate() + i);
     const ds = isoDate(d);
-    const planned = prog?.days.find((x) => x.weekday === i + 1);
+    const planned = rot ? null : prog?.days.find((x) => x.weekday === i + 1);
     const did = myW.some((w) => w.performed_on === ds && (setsOfWorkout(w.id).length || w.id === activeId));
     const cardio = myC.some((c) => c.performed_on === ds);
     return `<li class="wd ${ds === todayStr ? 'is-today' : ''} ${did ? 'did' : ''} ${cardio ? 'cardio' : ''}">

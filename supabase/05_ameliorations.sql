@@ -111,3 +111,11 @@ alter table public.program_exercises add column if not exists superset_next bool
 create or replace function public.app_version() returns int
 language sql stable as 'select 5';
 grant execute on function public.app_version() to authenticated, anon;
+
+-- =====================================================================
+-- 4. Programme en rotation (étape 7) : 'week' = jours fixes, 'rotation' = Push → Pull → Legs…
+-- =====================================================================
+alter table public.programs add column if not exists mode text not null default 'week';
+do $$ begin
+  alter table public.programs add constraint programs_mode_check check (mode in ('week','rotation'));
+exception when duplicate_object then null; end $$;

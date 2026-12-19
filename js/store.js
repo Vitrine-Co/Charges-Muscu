@@ -11,7 +11,7 @@
 // =====================================================================
 import { supa } from './supa.js';
 import * as idb from './idb.js';
-import { byDateDesc, fmtNum } from './calc.js';
+import { byDateDesc, fmtNum, isoDate, isoWeekday, parseDate } from './calc.js';
 
 const TABLES = ['workouts', 'workout_sets', 'cardio_sessions', 'body_measurements',
   'exercises', 'comments', 'programs', 'program_days', 'program_exercises', 'machine_photos', 'goals', 'messages'];
@@ -359,6 +359,23 @@ export function programOf(ownerId) {
       items: db.program_exercises.filter((x) => x.program_day_id === d.id).sort((a, b) => a.position - b.position),
     }));
   return { program, days };
+}
+
+export const isRotation = (prog) => prog?.program.mode === 'rotation';
+
+// Séance prévue à une date : le jour fixe (programme à la semaine) ou,
+// en rotation (ex. Push / Pull / Legs), celle qui suit la dernière faite.
+export function plannedDay(prog, ownerId, date = isoDate()) {
+  if (!prog?.days.length) return null;
+  if (!isRotation(prog)) return prog.days.find((d) => d.weekday === isoWeekday(parseDate(date))) || null;
+  const dayOfW = (w) => prog.days.find((d) => d.id === w.program_day_id) || prog.days.find((d) => d.label === w.split_label);
+  const done = workoutsOf(ownerId)
+    .filter((w) => w.performed_on <= date && dayOfW(w) && db.workout_sets.some((s) => s.workout_id === w.id))
+    .sort((a, b) => (a.performed_on + (a.created_at || '')).localeCompare(b.performed_on + (b.created_at || '')));
+  const last = done[done.length - 1];
+  if (!last) return prog.days[0];
+  if (last.performed_on === date) return dayOfW(last); // déjà faite aujourd'hui
+  return prog.days[(prog.days.indexOf(dayOfW(last)) + 1) % prog.days.length];
 }
 
 // Séries de la dernière séance (hors séance en cours) contenant cet exercice

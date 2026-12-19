@@ -78,3 +78,25 @@ end $$;
 drop trigger if exists trg_notify_workout_done on public.workouts;
 create trigger trg_notify_workout_done after update on public.workouts
   for each row execute function public.notify_workout_done();
+
+-- ---------------------------------------------------------------------
+-- 2. Bibliothèque : matériel Basic-Fit qui manquait (kettlebells, machine fessiers,
+--    machine lombaires, rotation du buste, presse horizontale, Smith, gainage…)
+-- ---------------------------------------------------------------------
+insert into public.exercises (owner_id, name, muscle_group, equipment, is_unilateral) values
+(null,'Swing kettlebell','Fessiers','kettlebell',false),
+(null,'Goblet squat kettlebell','Quadriceps','kettlebell',false),
+(null,'Soulevé de terre une jambe kettlebell','Ischios','kettlebell',true),
+(null,'Rowing kettlebell','Dos','kettlebell',true),
+(null,'Développé épaule kettlebell','Épaules','kettlebell',true),
+(null,'Kickback fessier machine','Fessiers','machine',true),
+(null,'Extension lombaires machine','Dos','machine',false),
+(null,'Rotation du buste machine','Abdos','machine',false),
+(null,'Presse à cuisses horizontale','Quadriceps','machine',false),
+(null,'Fentes Smith','Quadriceps','smith',true),
+(null,'Mollets Smith','Mollets','smith',false),
+(null,'Fentes marchées haltères','Quadriceps','halteres',false),
+(null,'Chaise (wall sit)','Quadriceps','poids_corps',false),
+(null,'Gainage latéral','Abdos','poids_corps',false),
+(null,'Roulette abdos','Abdos','poids_corps',false)
+on conflict do nothing;

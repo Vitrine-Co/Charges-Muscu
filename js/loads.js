@@ -21,6 +21,7 @@ function defaults(ex) {
     case 'machine': return { step: 5, base: 0, extra: 0, label: 'machine à plaques' };
     case 'poulie': return { step: 5, base: 0, extra: 0, label: 'poulie' };
     case 'halteres': return { step: 2, base: 0, extra: 0, label: 'haltères' };
+    case 'kettlebell': return { step: 4, base: 0, extra: 0, label: 'kettlebells (4, 8, 12, 16…)' };
     default: return { step: general, base: 0, extra: 0, label: 'réglage général' };
   }
 }

@@ -4,7 +4,7 @@ import { esc, toast, confirmDialog, openSheet } from '../ui.js';
 import { openImportSheet } from './import.js';
 import { fmtShort, fmtMonth, fmtNum, setVolume, e1rm, round, computeRecords, uuid, parseDate } from '../calc.js';
 import { currentSubject, subjectChipsHtml, bindSubjectChips } from './people.js';
-import { CARDIO, openCardioSheet } from './today.js';
+import { CARDIO, openCardioSheet, openPastSheet } from './today.js';
 import { activeWorkoutId, setActiveWorkout } from './session.js';
 
 let filter = 'all'; // all | muscu | cardio
@@ -58,8 +58,9 @@ export function renderHistory(root) {
   }
 
   root.innerHTML = `
-    <header class="page-head head-row"><h1>Historique</h1>
-      ${uid === db.me ? '<button class="btn btn-ghost btn-sm" id="import-notes">Importer des notes</button>' : ''}</header>
+    <header class="page-head"><h1>Historique</h1></header>
+      ${uid === db.me ? `<div class="row-2 head-actions"><button class="btn btn-ghost btn-sm" id="past-w">＋ Séance passée</button>
+        <button class="btn btn-ghost btn-sm" id="import-notes">Importer des notes</button></div>` : ''}
     ${subjectChipsHtml(uid)}
     <div class="segmented" role="tablist">
       ${[['all', 'Tout'], ['muscu', 'Muscu'], ['cardio', 'Cardio']].map(([k, l]) =>
@@ -70,6 +71,7 @@ export function renderHistory(root) {
   bindSubjectChips(root, () => renderHistory(root));
   root.querySelectorAll('[data-filter]').forEach((b) => b.addEventListener('click', () => { filter = b.dataset.filter; renderHistory(root); }));
   root.querySelector('#import-notes')?.addEventListener('click', openImportSheet);
+  root.querySelector('#past-w')?.addEventListener('click', openPastSheet);
   root.querySelectorAll('[data-cardio]').forEach((b) => b.addEventListener('click', () =>
     openCardioDetail(db.cardio_sessions.find((c) => c.id === b.dataset.cardio), () => renderHistory(root))));
 }

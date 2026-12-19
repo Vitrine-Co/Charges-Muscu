@@ -23,7 +23,7 @@ begin
   -- seulement la toute première série de la séance
   if exists (select 1 from workout_sets where workout_id = new.workout_id and id <> new.id) then return new; end if;
   select * into v_w from workouts where id = new.workout_id;
-  if v_w.performed_on < current_date - 1 then return new; end if; -- séance ajoutée après coup (import)
+  if v_w.performed_on < current_date then return new; end if; -- séance ajoutée après coup (oubli, import)
   select display_name into v_name from profiles where id = v_w.user_id;
   v_msg := v_name || ' a commencé sa séance' || coalesce(' : ' || v_w.split_label, '');
   insert into notifications (recipient_id, actor_id, kind, workout_id, message)
@@ -43,7 +43,7 @@ returns trigger language plpgsql security definer set search_path = public as $$
 declare v_name text; v_sets int; v_ton numeric; v_prs int; v_msg text;
 begin
   if not ((old.duration_min is null and new.duration_min is not null) or (old.rpe is null and new.rpe is not null)) then return new; end if;
-  if new.performed_on < current_date - 1 then return new; end if;
+  if new.performed_on < current_date - 7 then return new; end if; -- vieux imports : pas de notification
   if exists (select 1 from notifications where workout_id = new.id and kind = 'workout_done') then return new; end if;
   select count(*), coalesce(sum(weight_kg * reps), 0) into v_sets, v_ton
     from workout_sets where workout_id = new.id and not is_warmup;
@@ -60,7 +60,9 @@ begin
     where s2.user_id = new.user_id and s2.exercise_id = cur.exercise_id and not s2.is_warmup
       and (w2.performed_on < new.performed_on or (w2.performed_on = new.performed_on and w2.created_at < new.created_at)));
   select display_name into v_name from profiles where id = new.user_id;
-  v_msg := v_name || ' a terminé sa séance' || coalesce(' ' || new.split_label, '') || ' : '
+  v_msg := v_name || case when new.performed_on < current_date
+      then ' a ajouté sa séance du ' || to_char(new.performed_on, 'DD/MM') else ' a terminé sa séance' end
+    || coalesce(' ' || new.split_label, '') || ' : '
     || v_sets || ' série' || case when v_sets > 1 then 's' else '' end
     || ', ' || replace(to_char(round(v_ton / 1000, 1), 'FM999990.0'), '.', ',') || ' t'
     || case when v_prs > 0 then ', ' || v_prs || ' record' || case when v_prs > 1 then 's' else '' end || ' 🏆' else '' end

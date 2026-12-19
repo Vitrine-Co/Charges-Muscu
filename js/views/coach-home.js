@@ -1,5 +1,5 @@
 // Accueil du coach : un tableau de bord par athlète (séance en cours, semaine, dernière séance, raccourcis).
-import { db, workoutsOf, setsOfWorkout, programOf, linkedPeople, cardioOf } from '../store.js';
+import { workoutsOf, setsOfWorkout, programOf, linkedPeople, cardioOf } from '../store.js';
 import { esc } from '../ui.js';
 import { isoDate, mondayOf, WEEKDAYS, fmtShort, fmtNum, setVolume, isoWeekday } from '../calc.js';
 import { setSubject } from './people.js';

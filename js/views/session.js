@@ -338,6 +338,7 @@ function openFinish(w, minutes) {
       </fieldset>
       <div class="row-2">
         <label class="field">Nom<input name="split_label" maxlength="40" value="${esc(w.split_label || '')}"></label>
+        <label class="field">Date<input name="performed_on" type="date" required max="${isoDate()}" value="${w.performed_on}"></label>
         <label class="field">Durée (min)<input name="duration_min" type="number" inputmode="numeric" min="0" max="600" value="${w.duration_min ?? (minutes && minutes < 600 ? minutes : '')}"></label>
       </div>
       <label class="field">Notes<textarea name="notes" rows="3" maxlength="1000" placeholder="Sensations, douleurs, matériel occupé…">${esc(w.notes || '')}</textarea></label>
@@ -353,6 +354,7 @@ function openFinish(w, minutes) {
     const dur = f.get('duration_min');
     save('workouts', {
       id: w.id, rpe, duration_min: dur === '' ? null : Math.round(Number(dur)),
+      performed_on: f.get('performed_on') && f.get('performed_on') <= isoDate() ? f.get('performed_on') : w.performed_on,
       split_label: f.get('split_label').trim() || w.split_label, notes: f.get('notes').trim() || null,
     });
     if (activeWorkoutId() === w.id) setActiveWorkout(null);

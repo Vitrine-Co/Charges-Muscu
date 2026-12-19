@@ -562,6 +562,9 @@ body.has-timer .toast { bottom: calc(var(--tabbar-h) + var(--safe-b) + 102px); }
 .plan-list small.advice-inline { color: var(--text); font-weight: 600; }
 .plan-list small.advice-up { color: var(--accent); }
 
+/* ---------- Historique : actions d'en-tête ---------- */
+.head-actions { margin: -4px 0 14px; }
+
 /* ---------- Accueil coach ---------- */
 .ath-head { display: flex; align-items: center; gap: 12px; }
 .ath-main { min-width: 0; }

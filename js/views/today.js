@@ -12,14 +12,49 @@ import { createDefaultProgram } from './program.js';
 import { activeWorkoutId, setActiveWorkout, tidyWorkouts } from './session.js';
 import { coachBoardHtml, bindCoachBoard } from './coach-home.js';
 
-export function startWorkout({ label = 'Séance libre', programDayId = null } = {}) {
+export function startWorkout({ label = 'Séance libre', programDayId = null, date = isoDate() } = {}) {
   const id = uuid();
   save('workouts', {
-    id, user_id: db.me, performed_on: isoDate(), split_label: label, program_day_id: programDayId,
+    id, user_id: db.me, performed_on: date, split_label: label, program_day_id: programDayId,
     created_at: new Date().toISOString(),
   });
   setActiveWorkout(id);
   location.hash = '#/session/' + id;
+}
+
+// Noter une séance oubliée : on choisit la date et le jour du programme
+export function openPastSheet() {
+  const prog = programOf(db.me);
+  const y = new Date(); y.setDate(y.getDate() - 1);
+  const min = new Date(); min.setFullYear(min.getFullYear() - 2);
+  const sheet = openSheet(`
+    <h2>Séance passée</h2>
+    <p class="muted">Tu as oublié de noter une séance ? Choisis le jour, puis saisis tes séries.</p>
+    <form class="stack" id="past-form">
+      <label class="field">Date<input type="date" name="date" required value="${isoDate(y)}" max="${isoDate()}" min="${isoDate(min)}"></label>
+      <fieldset class="field"><legend>Séance</legend>
+        <div class="chips">
+          ${(prog?.days || []).map((d, i) => `<label class="chip-radio"><input type="radio" name="day" value="${d.id}" ${i === 0 ? 'checked' : ''}><span>${esc(d.label)}</span></label>`).join('')}
+          <label class="chip-radio"><input type="radio" name="day" value="" ${prog?.days.length ? '' : 'checked'}><span>Séance libre</span></label>
+        </div></fieldset>
+      <button class="btn btn-primary btn-xl">Saisir cette séance</button>
+    </form>`);
+  const form = sheet.el.querySelector('#past-form');
+  // présélectionne le jour du programme qui correspond à la date choisie
+  const syncDay = () => {
+    const d = prog?.days.find((x) => x.weekday === isoWeekday(parseDate(form.date.value || isoDate())));
+    if (d) form.querySelector(`[name=day][value="${d.id}"]`).checked = true;
+  };
+  form.date.addEventListener('change', syncDay); syncDay();
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const date = form.date.value;
+    if (!date || date > isoDate()) return toast('Choisis une date passée', 'error');
+    const dayId = form.querySelector('[name=day]:checked')?.value || null;
+    const d = prog?.days.find((x) => x.id === dayId);
+    sheet.close();
+    startWorkout({ label: d?.label || 'Séance libre', programDayId: d?.id || null, date });
+  });
 }
 
 const fmtTarget = (it) =>
@@ -101,6 +136,7 @@ export function renderToday(root) {
       <div class="chips">
         ${others.map((d) => `<button class="chip chip-lg" data-start="${d.id}">${esc(d.label)} <small>${WEEKDAYS[d.weekday].slice(0, 3)}.</small></button>`).join('')}
         <button class="chip chip-lg" id="free">Séance libre</button>
+        <button class="chip chip-lg" id="past">📅 Séance passée</button>
       </div>
     </section>`;
 
@@ -175,6 +211,7 @@ export function renderToday(root) {
     startWorkout({ label: d.label, programDayId: d.id });
   }));
   root.querySelector('#free')?.addEventListener('click', () => startWorkout());
+  root.querySelector('#past')?.addEventListener('click', openPastSheet);
   root.querySelector('#default-prog')?.addEventListener('click', () => {
     createDefaultProgram(me);
     toast('Programme créé ✔ Modifiable depuis Profil › Programme', 'ok');

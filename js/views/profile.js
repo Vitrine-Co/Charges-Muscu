@@ -1,7 +1,7 @@
 // Onglet Profil : identité, lien coach/athlète, programme, réglages, synchro, export, déconnexion.
 import { supa, frError } from '../supa.js';
 import { state, updateProfile } from '../state.js';
-import { db, refresh, flush, linkedPeople, pendingCount, programOf, readableUserIds, nameOf } from '../store.js';
+import { db, refresh, flush, wipeLocal, linkedPeople, pendingCount, programOf, readableUserIds, nameOf } from '../store.js';
 import { esc, $, toast, withBusy, confirmDialog, openSheet, ROLE_LABEL } from '../ui.js';
 import { getSettings, setSetting } from '../settings.js';
 import { exportSets, exportCardio, exportBody } from '../export.js';
@@ -118,6 +118,7 @@ export function renderProfile(root) {
 
     <button id="change-pw" class="btn btn-ghost btn-xl">Changer mon mot de passe</button>
     <button id="logout" class="btn btn-ghost btn-xl">Se déconnecter</button>
+    ${db.v5 ? '<button id="del-account" class="btn-link danger-link">Supprimer mon compte</button>' : ''}
     <p class="muted small center">Charge · Basic-Fit Castres 💪</p>
   `;
 
@@ -200,12 +201,42 @@ export function renderProfile(root) {
 
   bindReminder(root);
   $('#change-pw', root).addEventListener('click', () => openPasswordSheet());
+  $('#del-account', root)?.addEventListener('click', openDeleteAccountSheet);
   $('#import-notes', root).addEventListener('click', openImportSheet);
 
   $('#logout', root).addEventListener('click', async () => {
     if (pendingCount() && !(await confirmDialog(`${pendingCount()} modification(s) ne sont pas encore envoyées. Elles seront envoyées à ta prochaine connexion sur ce téléphone. Se déconnecter quand même ?`, { ok: 'Se déconnecter' }))) return;
     lastCode = null;
     await supa.auth.signOut({ scope: 'local' }); // marche aussi hors-ligne
+  });
+}
+
+// Suppression définitive du compte (exigée par le Play Store / RGPD)
+function openDeleteAccountSheet() {
+  const coach = state.profile?.role === 'coach';
+  const sheet = openSheet(`
+    <form class="stack" id="del-form">
+      <h2>Supprimer mon compte</h2>
+      <p>C'est <b>définitif</b>. Seront effacés : ton profil, ${coach ? 'tes commentaires, tes messages et les liens avec tes athlètes' : 'toutes tes séances, séries, cardio, mensurations, programmes, objectifs, photos, messages et le lien avec ton coach'}.</p>
+      <p class="muted small">Pense à exporter tes données (CSV, plus haut) avant si tu veux les garder.</p>
+      <label class="field">Écris <b>SUPPRIMER</b> pour confirmer<input name="confirm" autocomplete="off" autocapitalize="characters"></label>
+      <button class="btn btn-danger btn-xl" disabled>Supprimer définitivement</button>
+    </form>`);
+  const form = sheet.el.querySelector('#del-form'), btn = form.querySelector('button');
+  form.confirm.addEventListener('input', () => { btn.disabled = form.confirm.value.trim().toUpperCase() !== 'SUPPRIMER'; });
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (btn.disabled) return;
+    withBusy(btn, async () => {
+      if (!navigator.onLine) { toast('Il faut du réseau pour supprimer le compte', 'error'); return; }
+      const { error } = await supa.rpc('delete_my_account');
+      if (error) { toast(frError(error), 'error'); return; }
+      await wipeLocal();
+      sheet.close();
+      lastCode = null;
+      await supa.auth.signOut({ scope: 'local' });
+      toast('Ton compte a été supprimé. Au revoir 👋', 'ok');
+    });
   });
 }
 

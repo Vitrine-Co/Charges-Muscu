@@ -119,3 +119,28 @@ alter table public.programs add column if not exists mode text not null default 
 do $$ begin
   alter table public.programs add constraint programs_mode_check check (mode in ('week','rotation'));
 exception when duplicate_object then null; end $$;
+
+-- =====================================================================
+-- 5. Supprimer mon compte (étape 8) : efface le compte et toutes ses données
+-- =====================================================================
+create or replace function public.delete_my_account() returns void
+language plpgsql security definer set search_path = public, auth as $$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception 'Non connecté'; end if;
+  -- ses propres séries et programmes d'abord (ils bloqueraient la suppression des exercices)
+  delete from public.workout_sets where user_id = me;
+  delete from public.programs where owner_id = me;
+  -- un exercice perso encore utilisé par quelqu'un d'autre lui est confié
+  update public.exercises e set owner_id = coalesce(
+      (select s.user_id from public.workout_sets s where s.exercise_id = e.id limit 1),
+      (select p.owner_id from public.program_exercises x join public.program_days d on d.id = x.program_day_id
+         join public.programs p on p.id = d.program_id where x.exercise_id = e.id limit 1))
+  where e.owner_id = me
+    and (exists (select 1 from public.workout_sets s where s.exercise_id = e.id)
+      or exists (select 1 from public.program_exercises x where x.exercise_id = e.id));
+  -- le reste part en cascade avec le profil
+  delete from auth.users where id = me;
+end $$;
+revoke all on function public.delete_my_account() from public, anon;
+grant execute on function public.delete_my_account() to authenticated;

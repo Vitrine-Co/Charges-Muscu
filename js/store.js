@@ -65,6 +65,12 @@ export async function initStore(uid) {
   return !!cache;
 }
 
+// Compte supprimé : on efface aussi la file d'attente de ce téléphone
+export async function wipeLocal() {
+  db.outbox = [];
+  if (db.me) await Promise.all([idb.del('cache:' + db.me), idb.del('outbox:' + db.me)]).catch(() => {});
+}
+
 export async function clearStore() {
   stopBackgroundSync();
   if (db.me) await Promise.all([idb.del('cache:' + db.me)]).catch(() => {});

@@ -1,3 +1,4 @@
+import { locale } from './i18n.js';
 // Petits outils d'interface réutilisés partout.
 
 // Échappe le texte avant de l'insérer dans du HTML (évite les injections)
@@ -38,7 +39,7 @@ export async function withBusy(button, fn) {
 
 // Dates en français
 export const fmtDateLong = (d = new Date()) =>
-  d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  d.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' });
 
 export const ROLE_LABEL = { athlete: 'Athlète', coach: 'Coach' };
 

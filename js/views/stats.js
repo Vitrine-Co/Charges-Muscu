@@ -7,6 +7,7 @@ import { currentSubject, subjectChipsHtml, bindSubjectChips } from './people.js'
 import { goalsSectionHtml, bindGoals } from '../goals.js';
 import { statsRecapHtml, bindRecapNav } from '../recap.js';
 import { badgesSectionHtml } from '../badges.js';
+import { t, lang } from '../i18n.js';
 
 // Couleurs des séries, validées (daltonisme + contraste) sur la surface sombre #1c2027.
 // Une couleur suit TOUJOURS la même personne : moi = jaune, l'autre = bleu.
@@ -224,7 +225,7 @@ export function renderStats(root) {
     options: (() => {
       const o = baseOptions({ legend: cmp });
       o.scales.y.beginAtZero = true;
-      o.plugins.tooltip.callbacks = { label: (c) => ` ${c.dataset.label} : ${fmtNum(c.parsed.y, 1)} t` };
+      o.plugins.tooltip.callbacks = { label: (c) => ` ${c.dataset.label}${lang === 'fr' ? ' :' : ':'} ${fmtNum(c.parsed.y, 1)} t` };
       return o;
     })(),
   });
@@ -239,10 +240,10 @@ export function renderStats(root) {
     const mode = isTimed(selectedEx) ? 'time' : isAssisted(selectedEx) ? 'assist'
       : ids.every((id) => series[id].every((p) => p.max === 0)) ? 'reps' : 'load';
     const M = {
-      time: { key: 'reps', label: 'Durée max', unit: 's' },
-      reps: { key: 'reps', label: 'Répétitions max', unit: 'reps' },
-      assist: { key: 'minW', label: 'Assistance (plus bas = plus fort)', unit: 'kg' },
-      load: { key: 'best', label: '1RM estimé', unit: 'kg' },
+      time: { key: 'reps', label: t('Durée max'), unit: 's' },
+      reps: { key: 'reps', label: t('Répétitions max'), unit: 'reps' },
+      assist: { key: 'minW', label: t('Assistance (plus bas = plus fort)'), unit: 'kg' },
+      load: { key: 'best', label: t('1RM estimé'), unit: 'kg' },
     }[mode];
     const cap = root.querySelector('#ex-caption');
     if (cap && mode !== 'load') cap.textContent = { time: 'Durée la plus longue tenue à chaque séance.', reps: 'Plus grand nombre de répétitions en une série, à chaque séance.', assist: "Assistance la plus faible utilisée à chaque séance : plus c'est bas, plus tu es fort." }[mode];
@@ -250,11 +251,11 @@ export function renderStats(root) {
     ids.forEach((id) => {
       datasets.push({ label: cmp ? `${labelOf(id)} · ${M.label}` : M.label, data: lookup(id, M.key), borderColor: colorOf(id), backgroundColor: colorOf(id),
         borderWidth: 2, pointRadius: 4, pointHoverRadius: 7, pointBorderColor: SURFACE, pointBorderWidth: 2, spanGaps: true, tension: 0.2 });
-      if (!cmp && mode === 'load') datasets.push({ label: 'Charge max', data: lookup(id, 'max'), borderColor: colorOf(id), backgroundColor: colorOf(id),
+      if (!cmp && mode === 'load') datasets.push({ label: t('Charge max'), data: lookup(id, 'max'), borderColor: colorOf(id), backgroundColor: colorOf(id),
         borderWidth: 2, borderDash: [6, 4], pointRadius: 0, pointHoverRadius: 5, spanGaps: true, tension: 0.2 });
     });
     const o = baseOptions({ legend: true, yTitle: M.unit });
-    o.plugins.tooltip.callbacks = { label: (c) => c.parsed.y == null ? null : ` ${c.dataset.label} : ${fmtNum(c.parsed.y, 1)} ${M.unit}` };
+    o.plugins.tooltip.callbacks = { label: (c) => c.parsed.y == null ? null : ` ${c.dataset.label}${lang === 'fr' ? ' :' : ':'} ${fmtNum(c.parsed.y, 1)} ${M.unit}` };
     charts.push(new window.Chart(root.querySelector('#ch-ex'), { type: 'line', data: { labels: dates.map(fmtDay), datasets }, options: o }));
 
     const mine = series[uid];
@@ -272,10 +273,10 @@ export function renderStats(root) {
   if (bodyCanvas) {
     const pts = body.filter((m) => m.weight_kg).slice().reverse();
     const o = baseOptions({ yTitle: 'kg' });
-    o.plugins.tooltip.callbacks = { label: (c) => ` Poids : ${fmtNum(c.parsed.y, 1)} kg` };
+    o.plugins.tooltip.callbacks = { label: (c) => ` ${t('Poids :')} ${fmtNum(c.parsed.y, 1)} kg` };
     charts.push(new window.Chart(bodyCanvas, {
       type: 'line',
-      data: { labels: pts.map((m) => fmtDay(m.measured_on)), datasets: [{ label: 'Poids', data: pts.map((m) => Number(m.weight_kg)),
+      data: { labels: pts.map((m) => fmtDay(m.measured_on)), datasets: [{ label: t('Poids'), data: pts.map((m) => Number(m.weight_kg)),
         borderColor: colorOf(uid), backgroundColor: colorOf(uid), borderWidth: 2, pointRadius: 4, pointBorderColor: SURFACE, pointBorderWidth: 2, tension: 0.2 }] },
       options: o,
     }));

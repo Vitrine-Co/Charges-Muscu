@@ -9,6 +9,7 @@ import { WEEKDAYS } from '../calc.js';
 import { openImportSheet } from './import.js';
 import { reminderSectionHtml, bindReminder } from '../reminder.js';
 import { pushState, enablePush, disablePush, testPush, isIos } from '../push.js';
+import { locale, lang, langPickerHTML, bindLangPicker } from '../i18n.js';
 
 let lastCode = null; // dernier code généré (affiché tant qu'on reste sur l'écran)
 let lastFriendCode = null;
@@ -112,6 +113,8 @@ export function renderProfile(root) {
 
     <section class="card stack">
       <h2>Réglages</h2>
+      <div class="field"><span data-noi18n>Langue · Language · Idioma</span>
+        ${langPickerHTML()}</div>
       <label class="field">Repos par défaut
         <select id="set-rest">${[45, 60, 75, 90, 120, 150, 180, 240].map((v) => `<option value="${v}" ${s.restSeconds === v ? 'selected' : ''}>${Math.floor(v / 60)} min ${String(v % 60).padStart(2, '0')}</option>`).join('')}</select></label>
       <label class="field">Pas de charge par défaut (barres, Smith…)
@@ -128,7 +131,7 @@ export function renderProfile(root) {
       <h2>Données</h2>
       <p class="${pending ? 'warn-text' : 'muted'}">${pending
         ? `⏳ ${pending} modification${pending > 1 ? 's' : ''} en attente d'envoi${db.online ? '' : ' (hors-ligne)'}`
-        : `✔ Tout est synchronisé${db.lastSync ? ` · ${new Date(db.lastSync).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : ''}`}</p>
+        : `✔ Tout est synchronisé${db.lastSync ? ` · ${new Date(db.lastSync).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}` : ''}`}</p>
       <button class="btn btn-ghost" id="sync">Synchroniser maintenant</button>
       <button class="btn btn-ghost" id="import-notes">Importer des notes de séance</button>
       <h3 class="sub">Exporter en CSV (Excel)</h3>
@@ -156,7 +159,7 @@ export function renderProfile(root) {
     renderProfile(root);
   }));
   $('#share-code', root)?.addEventListener('click', async () => {
-    const text = `Mon code coach sur Charge : ${lastCode} (valable 48 h)`;
+    const text = { fr: `Mon code coach sur Charge : ${lastCode} (valable 48 h)`, en: `My coach code on Charge: ${lastCode} (valid 48 h)`, es: `Mi código de entrenador en Charge: ${lastCode} (válido 48 h)` }[lang];
     try {
       if (navigator.share) await navigator.share({ text });
       else { await navigator.clipboard.writeText(lastCode); toast('Code copié ✔', 'ok'); }
@@ -203,6 +206,7 @@ export function renderProfile(root) {
   });
 
   // ---- Réglages ----
+  bindLangPicker(root);
   $('#set-rest', root).addEventListener('change', (e) => setSetting('restSeconds', Number(e.target.value)));
   $('#set-step', root).addEventListener('change', (e) => setSetting('weightStep', Number(e.target.value)));
   $('#set-sound', root).addEventListener('change', (e) => setSetting('sound', e.target.checked));
@@ -222,7 +226,11 @@ export function renderProfile(root) {
     lastFriendCode = data; renderProfile(root);
   }));
   $('#share-fcode', root)?.addEventListener('click', async () => {
-    const text = `Ajoute-moi en ami sur Charge pour qu'on voie nos séances 💪\nMon code : ${lastFriendCode} (valable 48 h)\nProfil → Mes amis → saisis le code → Ajouter\nhttps://vitrine-co.github.io/Charges-Muscu/`;
+    const text = {
+      fr: `Ajoute-moi en ami sur Charge pour qu'on voie nos séances 💪\nMon code : ${lastFriendCode} (valable 48 h)\nProfil → Mes amis → saisis le code → Ajouter`,
+      en: `Add me as a friend on Charge so we can see each other's workouts 💪\nMy code: ${lastFriendCode} (valid 48 h)\nProfile → My friends → enter the code → Add`,
+      es: `Agrégame como amigo en Charge para ver nuestros entrenos 💪\nMi código: ${lastFriendCode} (válido 48 h)\nPerfil → Mis amigos → ingresa el código → Agregar`,
+    }[lang] + '\nhttps://vitrine-co.github.io/Charges-Muscu/';
     try {
       if (navigator.share) await navigator.share({ text });
       else { await navigator.clipboard.writeText(text); toast('Message copié ✔', 'ok'); }

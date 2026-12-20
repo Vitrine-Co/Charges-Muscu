@@ -1,3 +1,4 @@
+import { locale } from './i18n.js';
 // Calculs : 1RM, volume, semaines, records... (aucun accès réseau ici)
 
 // 1RM estimé, formule d'Epley : charge × (1 + reps / 30). Fiable jusqu'à ~12 reps.
@@ -12,7 +13,7 @@ export const round = (n) => Math.round(n);
 
 // Formatage français : 82.5 -> "82,5"
 export const fmtNum = (n, digits = 1) =>
-  Number(n || 0).toLocaleString('fr-FR', { maximumFractionDigits: digits });
+  Number(n || 0).toLocaleString(locale(), { maximumFractionDigits: digits });
 export const fmtKg = (n) => `${fmtNum(n, 2)} kg`;
 
 // Volume d'une série = charge × répétitions (échauffements exclus)
@@ -36,9 +37,9 @@ export function mondayOf(d) {
   return x;
 }
 
-export const fmtShort = (s) => parseDate(s).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
-export const fmtDay = (s) => parseDate(s).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
-export const fmtMonth = (s) => parseDate(s).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+export const fmtShort = (s) => parseDate(s).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' });
+export const fmtDay = (s) => parseDate(s).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
+export const fmtMonth = (s) => parseDate(s).toLocaleDateString(locale(), { month: 'long', year: 'numeric' });
 
 // Trie les séances du plus récent au plus ancien
 export const byDateDesc = (a, b) =>

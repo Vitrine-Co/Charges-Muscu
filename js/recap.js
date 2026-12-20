@@ -4,6 +4,7 @@ import { db, isAssisted, workoutsOf, setsOfWorkout, cardioOf, bodyOf, exerciseNa
 import { esc } from './ui.js';
 import { fmtNum, isoDate, mondayOf, setVolume, isoWeekday } from './calc.js';
 import { goalsOf, progressOf, goalTitle } from './goals.js';
+import { locale } from './i18n.js';
 
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 
@@ -91,8 +92,8 @@ function trend(cur, prev, { abs = false } = {}) {
 export function weekLabel(monday) {
   const end = addDays(monday, 6);
   const sameMonth = monday.getMonth() === end.getMonth();
-  const a = monday.toLocaleDateString('fr-FR', sameMonth ? { day: 'numeric' } : { day: 'numeric', month: 'long' });
-  const b = end.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+  const a = monday.toLocaleDateString(locale(), sameMonth ? { day: 'numeric' } : { day: 'numeric', month: 'long' });
+  const b = end.toLocaleDateString(locale(), { day: 'numeric', month: 'long' });
   return `du ${a} au ${b}`;
 }
 

@@ -3,6 +3,7 @@ import { db, save } from '../store.js';
 import { esc, openSheet, toast } from '../ui.js';
 import { fmtNum, parseDate } from '../calc.js';
 import { parseNotes } from '../notes-parser.js';
+import { locale } from '../i18n.js';
 
 // Identifiant stable (même note importée deux fois = pas de doublon)
 async function stableId(...parts) {
@@ -11,7 +12,7 @@ async function stableId(...parts) {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${((parseInt(h[16], 16) & 3) | 8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
-const dateLong = (iso) => parseDate(iso).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const dateLong = (iso) => parseDate(iso).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
 // Charges d'un exercice, groupées : « 3 × 8 à 70,6 kg, puis 1 × 8 à 73 kg »
 function setsText(sets) {

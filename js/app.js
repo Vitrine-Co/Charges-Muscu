@@ -1,4 +1,5 @@
 // Point d'entrée : démarre l'appli, écoute la connexion, gère la navigation.
+import './i18n.js'; // en premier : traduit l'écran si une autre langue est choisie
 import { supa, frError, recoveryInUrl } from './supa.js';
 import { state, loadProfile, clearLocalUserData } from './state.js';
 import { db, initStore, clearStore, refresh, on, unreadCount, pendingCount } from './store.js';

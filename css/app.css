@@ -727,3 +727,9 @@ details summary { cursor: pointer; padding: 6px 0; font-weight: 600; }
 .last-time b.rec{color:var(--accent)}
 .due{display:flex;flex-direction:column;gap:6px;margin:4px 0 6px}
 .avatar.friend { background: var(--ok, #4cc38a); color: #0b0c0e; }
+
+/* Choix de la langue */
+.lang-picker { margin-top: 6px; }
+.lang-picker .chip { flex: 1 1 auto; justify-content: center; }
+.auth-lang { margin-top: 8px; }
+.auth-lang .lang-picker { justify-content: center; }

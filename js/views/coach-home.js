@@ -1,5 +1,6 @@
 // Accueil du coach : un tableau de bord par athlète (séance en cours, semaine, dernière séance, raccourcis).
 import { workoutsOf, setsOfWorkout, programOf, plannedDay, isRotation, linkedPeople, cardioOf } from '../store.js';
+import { t } from '../i18n.js';
 import { esc } from '../ui.js';
 import { isoDate, mondayOf, WEEKDAYS, fmtShort, fmtNum, setVolume } from '../calc.js';
 import { setSubject } from './people.js';
@@ -34,7 +35,7 @@ export function weekStripHtml(uid) {
     const did = ws.some((w) => w.performed_on === ds && setsOfWorkout(w.id).length);
     const cardio = cs.some((c) => c.performed_on === ds);
     return `<li class="wd ${ds === today ? 'is-today' : ''} ${did ? 'did' : ''} ${cardio ? 'cardio' : ''}">
-      <span class="wd-name">${WEEKDAYS[i + 1].slice(0, 1)}</span>
+      <span class="wd-name">${t(WEEKDAYS[i + 1]).slice(0, 1)}</span>
       <span class="wd-dot" aria-hidden="true">${did ? '✔' : planned ? '•' : ''}</span>
       <span class="sr-only">${WEEKDAYS[i + 1]} : ${did ? 'séance faite' : planned ? 'prévu ' + esc(planned.label) : 'rien'}${cardio ? ', cardio' : ''}</span>
     </li>`;

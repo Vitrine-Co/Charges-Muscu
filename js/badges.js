@@ -4,8 +4,9 @@ import { db, isAssisted, workoutsOf, setsOfWorkout, cardioOf, programOf, on } fr
 import { esc, toast } from './ui.js';
 import { fmtNum, isoDate, mondayOf, parseDate, setVolume } from './calc.js';
 import { goalsOf, progressOf } from './goals.js';
+import { locale } from './i18n.js';
 
-const fmtDate = (d) => parseDate(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
+const fmtDate = (d) => parseDate(d).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' });
 
 // Données utiles, dans l'ordre chronologique
 function timeline(uid) {

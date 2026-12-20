@@ -4,6 +4,7 @@ import { supa } from '../supa.js';
 import { db, save, remove, linkedPeople, persistNow } from '../store.js';
 import { esc, toast, confirmDialog } from '../ui.js';
 import { isoDate, parseDate } from '../calc.js';
+import { locale } from '../i18n.js';
 
 const drafts = new Map(); // brouillon par conversation (survit aux rafraîchissements)
 
@@ -26,12 +27,12 @@ async function markRead(otherId) {
   ]).catch(() => {});
 }
 
-const hhmm = (iso) => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+const hhmm = (iso) => new Date(iso).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
 function dayLabel(d) {
   const today = isoDate(), y = new Date(); y.setDate(y.getDate() - 1);
   if (d === today) return "Aujourd'hui";
   if (d === isoDate(y)) return 'Hier';
-  return parseDate(d).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  return parseDate(d).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' });
 }
 
 export function renderMessages(root, param) {
@@ -63,7 +64,7 @@ function renderList(root, people) {
       return `<a class="card peer" href="#/messages/${p.id}">
         <span class="avatar sm ${p.relation === 'coach' ? 'coach' : p.relation === 'friend' ? 'friend' : ''}">${esc(p.name.charAt(0).toUpperCase())}</span>
         <span class="peer-main"><b>${esc(p.name)}</b> <small class="muted">· ${{ coach: 'coach', athlete: 'athlète', friend: 'ami' }[p.relation]}</small><br>
-        <small class="muted">${last ? esc((last.sender_id === db.me ? 'Toi : ' : '') + last.body.slice(0, 60)) : 'Aucun message'}</small></span>
+        <small class="muted">${last ? `${last.sender_id === db.me ? 'Toi : ' : ''}<span data-noi18n>${esc(last.body.slice(0, 60))}</span>` : 'Aucun message'}</small></span>
         ${n ? `<span class="badge-count static">${n}</span>` : '<span aria-hidden="true">›</span>'}</a>`;
     }).join('')}</section>`;
 }
@@ -80,7 +81,7 @@ function renderThread(root, other, showBack) {
     const pending = db.outbox.some((o) => o.table === 'messages' && o.row?.id === m.id);
     return `${sep}<li class="bubble ${mine ? 'mine' : `theirs ${other.relation === 'coach' ? 'is-coach' : ''}`}">
       ${mine ? `<button class="bubble-btn" data-del="${m.id}" aria-label="Message envoyé à ${hhmm(m.created_at)}, toucher pour supprimer">` : '<div>'}
-        <p>${esc(m.body)}</p>
+        <p data-noi18n>${esc(m.body)}</p>
         <small>${hhmm(m.created_at)}${mine ? (pending ? ' · envoi…' : m.read_at ? ' · lu' : ' · envoyé') : ''}</small>
       ${mine ? '</button>' : '</div>'}</li>`;
   }).join('');

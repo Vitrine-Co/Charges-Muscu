@@ -172,7 +172,7 @@ export function renderSession(root, workoutId) {
         ${last ? `<p class="last-time"><span>Dernière fois, ${fmtDay(last.workout.performed_on)}</span>
           ${last.sets.map((s) => `<b class="${s.is_warmup ? 'warm' : ''}">${esc(fmtSet(s))}</b>`).join(' ')}</p>` : '<p class="last-time"><span>Première fois sur cet exercice</span></p>'}
         ${(() => { const sm = last && exerciseSummary(w.user_id, exId); return sm?.record && sm.sessions.length > 1 ? `<p class="last-time"><span>Ton max${isAssisted(exId) ? ' (le moins d\'assistance)' : ''}, ${fmtDay(sm.sessions.find((x) => x.sets.includes(sm.record))?.w.performed_on || sm.lastDate)}</span> <b class="rec">🏆 ${esc(fmtKg(sm.record))}</b></p>` : ''; })()}
-        ${p?.notes ? `<p class="coach-note">📝 ${esc(p.notes)}</p>` : ''}
+        ${p?.notes ? `<p class="coach-note" data-noi18n>📝 ${esc(p.notes)}</p>` : ''}
         ${done.length ? `<ol class="set-list">${done.map((s, i) => {
           const est = e1rm(s.weight_kg, s.reps);
           const pr = !s.is_warmup && est > best && best > 0 && !isAssisted(exId);

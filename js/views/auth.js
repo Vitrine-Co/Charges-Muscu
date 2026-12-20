@@ -2,6 +2,7 @@
 import { supa, frError, isConfigured, saveConfig } from '../supa.js';
 import { esc, $, toast, withBusy } from '../ui.js';
 import { APP_NAME } from '../config.js';
+import { langPickerHTML, bindLangPicker } from '../i18n.js';
 
 let mode = 'login'; // 'login' | 'signup' | 'forgot'
 
@@ -89,7 +90,9 @@ export function renderAuth(root) {
         ${mode === 'forgot' ? `<button type="button" class="btn-link" data-mode="login">← Retour à la connexion</button>` : ''}
       </form>
       ${matchMedia('(display-mode: standalone)').matches || navigator.standalone ? '' : '<a class="btn-link center" href="./installer.html">📲 Installer l\'appli sur ton téléphone</a>'}
+      <div class="auth-lang">${langPickerHTML()}</div>
     </main>`;
+  bindLangPicker(root);
 
   root.querySelectorAll('[data-mode]').forEach((b) =>
     b.addEventListener('click', () => { mode = b.dataset.mode; renderAuth(root); }));

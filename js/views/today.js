@@ -13,6 +13,7 @@ import { activeWorkoutId, setActiveWorkout, tidyWorkouts } from './session.js';
 import { coachBoardHtml, bindCoachBoard } from './coach-home.js';
 import { searchHtml, bindSearch, muscleRecency, ago } from '../exo-search.js';
 import { currentSubject } from './people.js';
+import { locale, t } from '../i18n.js';
 
 export function startWorkout({ label = 'Séance libre', programDayId = null, date = isoDate() } = {}) {
   const id = uuid();
@@ -169,7 +170,7 @@ export function renderToday(root) {
     const did = myW.some((w) => w.performed_on === ds && (setsOfWorkout(w.id).length || w.id === activeId));
     const cardio = myC.some((c) => c.performed_on === ds);
     return `<li class="wd ${ds === todayStr ? 'is-today' : ''} ${did ? 'did' : ''} ${cardio ? 'cardio' : ''}">
-      <span class="wd-name">${WEEKDAYS[i + 1].slice(0, 1)}</span>
+      <span class="wd-name">${t(WEEKDAYS[i + 1]).slice(0, 1)}</span>
       <span class="wd-dot" aria-hidden="true">${did ? '✔' : planned ? '•' : ''}</span>
       <span class="sr-only">${WEEKDAYS[i + 1]} : ${did ? 'séance faite' : planned ? 'prévu ' + planned.label : 'rien'}${cardio ? ', cardio' : ''}</span>
     </li>`;
@@ -319,7 +320,7 @@ function timeAgo(iso) {
   if (s < 60) return "à l'instant";
   if (s < 3600) return `il y a ${Math.floor(s / 60)} min`;
   if (s < 86400) return `il y a ${Math.floor(s / 3600)} h`;
-  return new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+  return new Date(iso).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
 }
 
 const notifHref = (n) => (n.workout_id ? `#/workout/${n.workout_id}`

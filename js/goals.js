@@ -4,6 +4,7 @@ import { db, save, remove, exerciseName, nameOf, bodyOf, isAssisted } from './st
 import { esc, openSheet, toast, confirmDialog } from './ui.js';
 import { fmtNum, isoDate, parseDate, toNum, toField, uuid } from './calc.js';
 import { openExercisePicker } from './picker.js';
+import { locale } from './i18n.js';
 
 export const goalsOf = (uid) => db.goals.filter((g) => g.user_id === uid);
 export const canEditGoals = (uid) => uid === db.me || db.links.some((l) => l.coach_id === db.me && l.athlete_id === uid);
@@ -42,7 +43,7 @@ export const goalTitle = (g) => (g.kind === 'charge' ? exerciseName(g.exercise_i
 function deadlineText(g, done) {
   if (!g.deadline) return '';
   const days = Math.round((parseDate(g.deadline) - parseDate(isoDate())) / 864e5);
-  const date = parseDate(g.deadline).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+  const date = parseDate(g.deadline).toLocaleDateString(locale(), { day: 'numeric', month: 'long' });
   if (done) return `avant le ${date}`;
   if (days < 0) return `échéance dépassée (${date})`;
   if (days === 0) return "aujourd'hui";
@@ -58,7 +59,7 @@ export function goalCardHtml(g, { compact = false } = {}) {
       <span class="goal-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(p.pct * 100)}"
         aria-label="Avancement ${Math.round(p.pct * 100)} %"><i style="width:${Math.max(p.cur != null ? 3 : 0, Math.round(p.pct * 100))}%"></i></span>
       <small>${p.done ? 'Atteint !' : p.cur != null ? `Actuel : ${fmtNum(p.cur, 2)} kg, encore ${fmtNum(Math.abs(p.target - p.cur), 2)} kg ${p.down ? 'à perdre' : ''}`.trim() : 'Pas encore de mesure'}${g.deadline ? `, ${deadlineText(g, p.done)}` : ''}</small>
-      ${!compact && g.note ? `<small class="goal-note">${esc(g.note)}</small>` : ''}
+      ${!compact && g.note ? `<small class="goal-note" data-noi18n>${esc(g.note)}</small>` : ''}
       ${by}
     </button></li>`;
 }

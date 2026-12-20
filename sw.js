@@ -1,12 +1,12 @@
 // Service worker : garde une copie de l'appli sur le téléphone pour qu'elle
 // s'ouvre sans réseau. Les DONNÉES, elles, sont gérées par js/store.js (IndexedDB).
 // 👉 Après chaque mise en ligne d'une nouvelle version, change le numéro ci-dessous.
-const VERSION = 'charge-v34';
+const VERSION = 'charge-v35';
 
 const APP_FILES = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './vendor/supabase.js', './vendor/chart.umd.js',
-  './js/app.js', './js/config.js', './js/supa.js', './js/state.js', './js/store.js', './js/idb.js',
+  './js/app.js', './js/i18n.js', './js/i18n-dict.js', './js/config.js', './js/supa.js', './js/state.js', './js/store.js', './js/idb.js',
   './js/calc.js', './js/ui.js', './js/settings.js', './js/timer.js', './js/picker.js', './js/export.js',
   './js/views/auth.js', './js/views/today.js', './js/views/session.js', './js/views/history.js',
   './js/views/stats.js', './js/views/profile.js', './installation.html', './js/views/program.js', './js/views/people.js',

@@ -7,6 +7,7 @@ import { currentSubject, subjectChipsHtml, bindSubjectChips } from './people.js'
 import { CARDIO, openCardioSheet, openPastSheet } from './today.js';
 import { activeWorkoutId, setActiveWorkout } from './session.js';
 import { searchHtml, bindSearch } from '../exo-search.js';
+import { locale } from '../i18n.js';
 
 let filter = 'all'; // all | muscu | cardio
 
@@ -90,7 +91,7 @@ function openCardioDetail(c, onChange) {
       ${c.avg_hr ? `<dt>FC moyenne</dt><dd>${c.avg_hr} bpm</dd>` : ''}
       ${c.max_hr ? `<dt>FC max</dt><dd>${c.max_hr} bpm</dd>` : ''}
       ${c.calories ? `<dt>Calories</dt><dd>${c.calories} kcal</dd>` : ''}
-      ${c.notes ? `<dt>Notes</dt><dd>${esc(c.notes)}</dd>` : ''}
+      ${c.notes ? `<dt>Notes</dt><dd data-noi18n>${esc(c.notes)}</dd>` : ''}
     </dl>`);
 }
 
@@ -113,7 +114,7 @@ export function renderWorkout(root, id) {
   const vol = sets.reduce((t, s) => t + setVolume(s), 0);
   const cardio = db.cardio_sessions.filter((c) => c.workout_id === w.id);
   const comments = commentsOf(w.id);
-  const dateLong = parseDate(w.performed_on).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const dateLong = parseDate(w.performed_on).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
   root.innerHTML = `
     <a class="back" href="#/history">‹ Historique</a>
@@ -127,7 +128,7 @@ export function renderWorkout(root, id) {
       <div class="kpi"><span>${sets.filter((s) => !s.is_warmup && !s.is_dropset).length}</span><small>séries</small></div>
       <div class="kpi"><span>${fmtNum(vol / 1000, 2)}</span><small>tonnes</small></div>
     </section>
-    ${w.notes ? `<section class="card note"><p>${esc(w.notes)}</p></section>` : ''}
+    ${w.notes ? `<section class="card note"><p data-noi18n>${esc(w.notes)}</p></section>` : ''}
     ${[...byEx.entries()].map(([exId, list]) => {
       let n = 0;
       return `<section class="card ex-detail">
@@ -145,8 +146,8 @@ export function renderWorkout(root, id) {
       <h2>Commentaires</h2>
       ${comments.length ? `<ul class="comment-list">${comments.map((c) => `
         <li class="${c.author_id === db.me ? 'me' : ''}">
-          <p class="c-author">${c.author_id === db.me ? 'Moi' : esc(nameOf(c.author_id))} <small class="muted">${new Date(c.created_at).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></p>
-          <p class="c-body">${esc(c.body)}</p>
+          <p class="c-author">${c.author_id === db.me ? 'Moi' : esc(nameOf(c.author_id))} <small class="muted">${new Date(c.created_at).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></p>
+          <p class="c-body" data-noi18n>${esc(c.body)}</p>
           ${c.author_id === db.me ? `<button class="btn-link small" data-del-comment="${c.id}">Supprimer</button>` : ''}
         </li>`).join('')}</ul>` : `<p class="muted">${mine ? 'Pas encore de commentaire de ton coach.' : 'Laisse un retour sur cette séance.'}</p>`}
       <form class="comment-form">

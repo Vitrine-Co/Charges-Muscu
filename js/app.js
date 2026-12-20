@@ -207,7 +207,20 @@ supa.auth.onAuthStateChange((event, session) => {
 // ---------- Service worker : appli installable + hors-ligne -------------
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch((e) => console.warn('Service worker non installé', e));
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch((e) => console.warn('Service worker non installé', e));
+  });
+  // Appli rouverte (iPhone : elle reprend souvent sans se recharger) : on vérifie s'il y a une nouvelle version
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') navigator.serviceWorker.getRegistration().then((r) => r?.update()).catch(() => {});
+  });
+  // Nouvelle version installée : on recharge pour l'utiliser tout de suite (les saisies sont déjà enregistrées)
+  let hadController = !!navigator.serviceWorker.controller;
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) { hadController = true; return; } // toute première installation : rien à recharger
+    if (reloading) return;
+    reloading = true;
+    location.reload();
   });
   navigator.serviceWorker.addEventListener('message', (e) => {
     if (e.data?.type === 'navigate' && e.data.url) location.hash = e.data.url;

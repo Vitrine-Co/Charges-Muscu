@@ -125,7 +125,7 @@ export function renderProfile(root) {
     <button id="change-pw" class="btn btn-ghost btn-xl">Changer mon mot de passe</button>
     <button id="logout" class="btn btn-ghost btn-xl">Se déconnecter</button>
     ${db.v5 ? '<button id="del-account" class="btn-link danger-link">Supprimer mon compte</button>' : ''}
-    <p class="muted small center">Charge · Basic-Fit Castres 💪</p>
+    <p class="muted small center">Charge · Basic-Fit Castres 💪<br><span id="app-version"></span></p>
   `;
 
   // ---- Lien coach ----
@@ -193,6 +193,7 @@ export function renderProfile(root) {
   });
 
   fillPushBox(root);
+  window.caches?.keys().then((k) => { const v = k.find((x) => x.startsWith('charge-')); if (v && $('#app-version', root)) $('#app-version', root).textContent = 'Version ' + v.replace('charge-v', ''); }).catch(() => {});
 
   // ---- Programme ou séances libres ----
   $('#go-free', root)?.addEventListener('click', async () => {

@@ -1,7 +1,7 @@
 // Service worker : garde une copie de l'appli sur le téléphone pour qu'elle
 // s'ouvre sans réseau. Les DONNÉES, elles, sont gérées par js/store.js (IndexedDB).
 // 👉 Après chaque mise en ligne d'une nouvelle version, change le numéro ci-dessous.
-const VERSION = 'charge-v32';
+const VERSION = 'charge-v33';
 
 const APP_FILES = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
@@ -201,9 +201,11 @@ const PHOTO_FILES = [
 ];
 
 self.addEventListener('install', (e) => {
+  // cache: 'reload' : on prend les fichiers sur le serveur, jamais une vieille copie du navigateur
+  const fresh = (urls) => urls.map((u) => new Request(u, { cache: 'reload' }));
   e.waitUntil(caches.open(VERSION).then((c) => {
-    c.addAll(PHOTO_FILES).catch(() => {});
-    return c.addAll(APP_FILES);
+    c.addAll(PHOTO_FILES).catch(() => {}); // les photos ne changent pas : la copie du navigateur suffit
+    return c.addAll(fresh(APP_FILES));
   }).then(() => self.skipWaiting()));
 });
 

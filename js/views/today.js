@@ -187,7 +187,7 @@ export function renderToday(root) {
         ${unread ? `<span class="badge-count">${unread}</span>` : ''}
       </button>
     </header>
-    ${searchHtml(isCoach ? 'Chercher un exercice de ton athlète…' : 'Chercher une machine, un exercice…')}
+    ${searchHtml(isCoach ? 'Chercher un exercice de ton athlète…' : 'Machine ou exercice (ex. leg press)…')}
     ${isCoach ? coachBoardHtml() : ''}
     ${main}
     ${alt}

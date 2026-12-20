@@ -48,6 +48,17 @@ const SYNONYMS = [
   ['extension nuque', 'overhead triceps extension'],
   ['kickback haltere', 'triceps kickback'],
   ['dips', 'dip'],
+  ['dips machine', 'seated dip seated dips dips assis triceps dip machine triceps press'],
+  ['assis', 'seated'],
+  ['allonge', 'lying'],
+  ['debout', 'standing'],
+  ['poulie haute', 'high cable'],
+  ['poulie basse', 'low cable'],
+  ['crunch machine', 'ab crunch abdominal crunch'],
+  ['tractions assistees', 'assisted pull up assisted chin up gravitron'],
+  ['rowing machine', 'seated row machine row'],
+  ['shoulder press', 'developpe epaules machine'],
+  ['chest press incline', 'incline chest press'],
   ['pompes', 'push up pushup'],
   ['squat bulgare', 'bulgarian split squat'],
   ['hack squat', 'hack'],
@@ -175,6 +186,16 @@ export function search(uid, query, limit = 8) {
   }).filter(Boolean);
   let res = run(false);
   if (!res.length) res = run(true); // aucune correspondance exacte : on tolère les fautes de frappe
+  if (!res.length && parts.length > 1) {
+    // un mot inconnu (« seated »…) ne doit pas tout bloquer : on garde ceux qui ont le plus de mots en commun
+    res = pool.map((e) => {
+      const h = hayOf(e);
+      const hits = parts.filter((p) => p.length >= 3 && (h.levels[2].includes(p) || fuzzyWord(p, h.tokens))).length;
+      if (!hits) return null;
+      const sessions = sessionsOf(uid, e.id);
+      return { e, sessions, score: hits * 10 + (sessions.length ? 5 : 0), last: sessions[0]?.w.performed_on || '' };
+    }).filter(Boolean);
+  }
   return res
     .sort((x, y) => y.score - x.score || y.last.localeCompare(x.last) || x.e.name.localeCompare(y.e.name, 'fr'))
     .slice(0, limit);

@@ -1,7 +1,7 @@
 // Service worker : garde une copie de l'appli sur le téléphone pour qu'elle
 // s'ouvre sans réseau. Les DONNÉES, elles, sont gérées par js/store.js (IndexedDB).
 // 👉 Après chaque mise en ligne d'une nouvelle version, change le numéro ci-dessous.
-const VERSION = 'charge-v30';
+const VERSION = 'charge-v31';
 
 const APP_FILES = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
@@ -13,7 +13,7 @@ const APP_FILES = [
   './js/exo-img.js', './js/exo-photos.js', './js/notes-parser.js', './js/views/import.js', './js/progression.js', './js/loads.js', './js/goals.js', './js/recap.js', './js/reminder.js', './js/views/messages.js', './js/badges.js', './js/views/coach-home.js', './js/push.js', './js/exo-search.js', './installer.html',
   './vendor/fonts/bigshoulders.woff2', './vendor/fonts/barlow-400.woff2', './vendor/fonts/barlow-500.woff2',
   './vendor/fonts/barlow-600.woff2', './vendor/fonts/barlow-700.woff2',
-  './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png',
+  './icons/icon-192.png?v=2', './icons/icon-512.png?v=2', './icons/icon-maskable-512.png?v=2', './icons/apple-touch-icon.png?v=2',
 ];
 
 // Photos des exercices : mises en cache en arrière-plan (la salle capte mal)

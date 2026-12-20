@@ -8,6 +8,8 @@
 -- 0. Nettoyage (permet de relancer le script pendant le développement)
 -- ---------------------------------------------------------------------
 drop trigger if exists on_auth_user_created on auth.users;
+drop table if exists public.friend_codes       cascade;
+drop table if exists public.friendships        cascade;
 drop table if exists public.push_timers        cascade;
 drop table if exists public.push_subscriptions cascade;
 drop table if exists public.push_config        cascade;

@@ -27,6 +27,8 @@ export const db = {
   syncing: false,
   photosReady: null, // false = la table des photos n'existe pas encore dans Supabase
   extrasReady: null, // false = objectifs / messages pas encore installés (SQL 04 pas collé)
+  friendships: [], // amis (deux athlètes qui voient leurs séances)
+  friendsReady: null, // false = table des amis pas encore installée (SQL 05 pas recollé)
   v5: false, // true = script 05 collé (superset, dégressive, rotation…)
 };
 TABLES.forEach((t) => { db[t] = []; });
@@ -45,7 +47,7 @@ let persistTimer;
 function persistCache() {
   clearTimeout(persistTimer);
   persistTimer = setTimeout(() => {
-    const snap = { lastSync: db.lastSync, profiles: db.profiles, links: db.links, notifications: db.notifications, v5: db.v5 };
+    const snap = { lastSync: db.lastSync, profiles: db.profiles, links: db.links, friendships: db.friendships, notifications: db.notifications, v5: db.v5 };
     TABLES.forEach((t) => { snap[t] = db[t]; });
     idb.set('cache:' + db.me, snap).catch(console.warn);
   }, 300);
@@ -56,7 +58,7 @@ export async function initStore(uid) {
   db.me = uid;
   const [cache, outbox] = await Promise.all([idb.get('cache:' + uid), idb.get('outbox:' + uid)]);
   if (cache) {
-    Object.assign(db, { lastSync: cache.lastSync, profiles: cache.profiles || [], links: cache.links || [], notifications: cache.notifications || [], v5: !!cache.v5 });
+    Object.assign(db, { lastSync: cache.lastSync, profiles: cache.profiles || [], links: cache.links || [], friendships: cache.friendships || [], notifications: cache.notifications || [], v5: !!cache.v5 });
     TABLES.forEach((t) => { db[t] = cache[t] || []; });
   }
   db.outbox = outbox || [];
@@ -78,7 +80,7 @@ export async function clearStore() {
   // la file d'attente est gardée : rien n'est perdu si on se reconnecte
   db.me = null;
   TABLES.forEach((t) => { db[t] = []; });
-  Object.assign(db, { profiles: [], links: [], notifications: [], outbox: [], lastSync: null });
+  Object.assign(db, { profiles: [], links: [], friendships: [], notifications: [], outbox: [], lastSync: null });
 }
 
 // ---------- Modification locale -----------------------------------------
@@ -208,9 +210,12 @@ async function fetchAll(table, filter, cols = '*') {
   return out;
 }
 
-// Personnes dont je peux voir les séances : moi + mes athlètes + mon coach s'il partage
+export const friendIds = () => (db.friendships || []).map((f) => (f.user_a === db.me ? f.user_b : f.user_a));
+
+// Personnes dont je peux voir les séances : moi + mes athlètes + mon coach s'il partage + mes amis
 export function readableUserIds() {
   const ids = new Set([db.me]);
+  friendIds().forEach((id) => ids.add(id));
   for (const l of db.links) {
     if (l.coach_id === db.me) ids.add(l.athlete_id);
     if (l.athlete_id === db.me && l.coach_shares_data) ids.add(l.coach_id);
@@ -241,12 +246,15 @@ export function refresh({ quick = false } = {}) {
         if (quick && stamp && stamp === lastStamp) { setOnline(true); return true; }
       }
       setSyncing(true);
-      const [{ data: links, error: e1, status: s1 }, { data: profiles, error: e2 }] = await Promise.all([
+      const [{ data: links, error: e1, status: s1 }, { data: profiles, error: e2 }, fr] = await Promise.all([
         supa.from('links').select('*'),
         supa.from('profiles').select('*'),
+        supa.from('friendships').select('*'),
       ]);
       if (e1 || e2) { const e = e1 || e2; e.status = s1; throw e; }
-      db.links = links; db.profiles = profiles;
+      if (fr.error && isNetworkError({ status: fr.status, error: fr.error })) throw Object.assign(fr.error, { status: fr.status });
+      db.friendsReady = !fr.error;
+      db.links = links; db.profiles = profiles; db.friendships = fr.error ? [] : fr.data;
       const ids = readableUserIds();
 
       const byUser = (q) => q.in('user_id', ids);
@@ -260,7 +268,7 @@ export function refresh({ quick = false } = {}) {
         fetchAll('programs', (q) => q.in('owner_id', ids)),
         supa.from('notifications').select('*').eq('recipient_id', db.me).order('created_at', { ascending: false }).limit(50),
       ]);
-      const linked = [db.me, ...db.links.map((l) => (l.coach_id === db.me ? l.athlete_id : l.coach_id))];
+      const linked = [db.me, ...db.links.map((l) => (l.coach_id === db.me ? l.athlete_id : l.coach_id)), ...friendIds()];
       // Tables ajoutées après coup : si le SQL n'a pas encore été collé, l'appli continue sans.
       const optional = (promise, flag) => promise
         .then((rows) => { db[flag] = true; return rows; })
@@ -417,7 +425,10 @@ export function linkedPeople() {
     const isCoach = l.coach_id === db.me;
     const id = isCoach ? l.athlete_id : l.coach_id;
     return { id, name: nameOf(id), relation: isCoach ? 'athlete' : 'coach', link: l };
-  });
+  }).concat((db.friendships || []).map((f) => {
+    const id = f.user_a === db.me ? f.user_b : f.user_a;
+    return { id, name: nameOf(id), relation: 'friend', friendship: f };
+  }).filter((p) => !db.links.some((l) => [l.coach_id, l.athlete_id].includes(p.id)))); // déjà lié comme coach : une seule fois
 }
 
 // ---------- Actions qui exigent le réseau ------------------------------

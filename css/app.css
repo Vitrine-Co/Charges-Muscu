@@ -726,3 +726,4 @@ details summary { cursor: pointer; padding: 6px 0; font-weight: 600; }
 .cov small{opacity:.8}
 .last-time b.rec{color:var(--accent)}
 .due{display:flex;flex-direction:column;gap:6px;margin:4px 0 6px}
+.avatar.friend { background: var(--ok, #4cc38a); color: #0b0c0e; }

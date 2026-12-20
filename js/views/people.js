@@ -16,7 +16,7 @@ export function subjectChipsHtml(selected) {
   const rel = Object.fromEntries(linkedPeople().map((p) => [p.id, p.relation]));
   return `<div class="chips subject-chips" role="group" aria-label="Voir les données de">
     ${ids.map((id) => `<button class="chip chip-lg ${rel[id] === 'coach' ? 'is-coach' : ''}" data-subject="${id}" aria-pressed="${id === selected}">
-      ${id === db.me ? 'Moi' : esc(nameOf(id))}${rel[id] ? ` <small>${rel[id] === 'coach' ? 'coach' : 'athlète'}</small>` : ''}</button>`).join('')}
+      ${id === db.me ? 'Moi' : esc(nameOf(id))}${rel[id] ? ` <small>${{ coach: 'coach', athlete: 'athlète', friend: 'ami' }[rel[id]]}</small>` : ''}</button>`).join('')}
   </div>`;
 }
 

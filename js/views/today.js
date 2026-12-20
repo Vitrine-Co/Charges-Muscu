@@ -183,7 +183,7 @@ export function renderToday(root) {
     if (!last) return '';
     const n = setsOfWorkout(last.id).length;
     return `<a class="card peer" href="#/workout/${last.id}">
-      <span class="avatar sm ${p.relation === 'coach' ? 'coach' : ''}">${esc(p.name.charAt(0).toUpperCase())}</span>
+      <span class="avatar sm ${p.relation === 'coach' ? 'coach' : p.relation === 'friend' ? 'friend' : ''}">${esc(p.name.charAt(0).toUpperCase())}</span>
       <span><b>${esc(p.name)}</b> · ${esc(last.split_label || 'Séance')}<br>
       <small class="muted">${fmtShort(last.performed_on)} · ${n} séries</small></span><span aria-hidden="true">›</span></a>`;
   }).join('');

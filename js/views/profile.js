@@ -11,6 +11,7 @@ import { reminderSectionHtml, bindReminder } from '../reminder.js';
 import { pushState, enablePush, disablePush, testPush, isIos } from '../push.js';
 
 let lastCode = null; // dernier code généré (affiché tant qu'on reste sur l'écran)
+let lastFriendCode = null;
 
 export function renderProfile(root) {
   const p = state.profile;
@@ -18,6 +19,7 @@ export function renderProfile(root) {
   const people = linkedPeople();
   const athletes = people.filter((x) => x.relation === 'athlete');
   const coaches = people.filter((x) => x.relation === 'coach');
+  const friends = people.filter((x) => x.relation === 'friend');
   const myProg = programOf(db.me);
   const pausedProg = !myProg && db.programs.find((x) => x.owner_id === db.me && !x.is_active);
   const s = getSettings();
@@ -67,6 +69,24 @@ export function renderProfile(root) {
       ${athletes.length ? `<label class="switch-row"><span>Partager mes séances avec mes athlètes<small>Ils pourront comparer leurs progressions avec les tiennes</small></span>
         <input type="checkbox" role="switch" id="share" ${sharing ? 'checked' : ''}><span class="switch" aria-hidden="true"></span></label>` : ''}
     </section>`}
+
+    <section class="card stack">
+      <h2>Mes amis</h2>
+      ${db.friendsReady === false ? `<p class="muted small">Pour ajouter des amis, recolle une fois le script de la <a href="./maj.html">page de mise à jour</a> dans Supabase.</p>` : `
+      ${friends.map((f) => `<div class="person-row">
+          <span class="avatar sm friend">${esc(f.name.charAt(0).toUpperCase())}</span>
+          <span><b>${esc(f.name)}</b><br><small class="muted">Vous voyez vos séances et vos records</small></span>
+          <button class="btn-link danger-link" data-unfriend="${f.friendship.id}" data-name="${esc(f.name)}">Retirer</button></div>`).join('')}
+      ${!friends.length ? '<p class="muted">Ajoute un ami (ta copine, un pote de salle…) : vous verrez chacun les séances et les records de l\'autre. Aucun des deux ne peut modifier les séances de l\'autre.</p>' : ''}
+      ${lastFriendCode ? `<div class="invite-code" aria-live="polite"><span>Mon code ami</span><b>${esc(lastFriendCode)}</b><small>Valable 48 h, utilisable une fois</small></div>
+        <button class="btn btn-ghost" id="share-fcode">Envoyer le code</button>` : ''}
+      <button class="btn btn-ghost" id="gen-fcode">${lastFriendCode ? 'Générer un nouveau code' : 'Générer mon code ami'}</button>
+      <form id="redeem-friend" class="inline-form">
+        <input name="code" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="CODE" aria-label="Code ami reçu" class="code-input">
+        <button class="btn btn-primary">Ajouter</button>
+      </form>
+      <p class="muted small">Ton ami génère son code dans son profil et te l'envoie, ou l'inverse.</p>`}
+    </section>
 
     <section class="card stack">
       <h2>Mon programme</h2>
@@ -194,6 +214,38 @@ export function renderProfile(root) {
 
   fillPushBox(root);
   window.caches?.keys().then((k) => { const v = k.find((x) => x.startsWith('charge-')); if (v && $('#app-version', root)) $('#app-version', root).textContent = 'Version ' + v.replace('charge-v', ''); }).catch(() => {});
+
+  // ---- Amis ----
+  $('#gen-fcode', root)?.addEventListener('click', (e) => withBusy(e.currentTarget, async () => {
+    const { data, error } = await supa.rpc('create_friend_code');
+    if (error) { toast(frError(error), 'error'); return; }
+    lastFriendCode = data; renderProfile(root);
+  }));
+  $('#share-fcode', root)?.addEventListener('click', async () => {
+    const text = `Ajoute-moi en ami sur Charge pour qu'on voie nos séances 💪\nMon code : ${lastFriendCode} (valable 48 h)\nProfil → Mes amis → saisis le code → Ajouter\nhttps://vitrine-co.github.io/Charges-Muscu/`;
+    try {
+      if (navigator.share) await navigator.share({ text });
+      else { await navigator.clipboard.writeText(text); toast('Message copié ✔', 'ok'); }
+    } catch {}
+  });
+  $('#redeem-friend', root)?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const code = e.currentTarget.code.value.trim().toUpperCase();
+    if (code.length !== 6) { toast('Le code fait 6 caractères', 'error'); return; }
+    withBusy(e.currentTarget.querySelector('button'), async () => {
+      const { error } = await supa.rpc('redeem_friend_code', { p_code: code });
+      if (error) { toast(frError(error), 'error'); return; }
+      await refresh();
+      toast('Ami ajouté ✔ Vous voyez maintenant vos séances', 'ok');
+      renderProfile(root);
+    });
+  });
+  root.querySelectorAll('[data-unfriend]').forEach((b) => b.addEventListener('click', async () => {
+    if (!(await confirmDialog(`Retirer ${b.dataset.name} de tes amis ? Vous ne verrez plus vos séances.`, { ok: 'Retirer', danger: true }))) return;
+    const { error } = await supa.from('friendships').delete().eq('id', b.dataset.unfriend);
+    if (error) { toast(frError(error), 'error'); return; }
+    await refresh(); renderProfile(root);
+  }));
 
   // ---- Programme ou séances libres ----
   $('#go-free', root)?.addEventListener('click', async () => {

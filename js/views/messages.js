@@ -61,8 +61,8 @@ function renderList(root, people) {
     <section class="stack-tight">${people.map((p) => {
       const t = threadOf(p.id), last = t[t.length - 1], n = unreadMessages(p.id);
       return `<a class="card peer" href="#/messages/${p.id}">
-        <span class="avatar sm ${p.relation === 'coach' ? 'coach' : ''}">${esc(p.name.charAt(0).toUpperCase())}</span>
-        <span class="peer-main"><b>${esc(p.name)}</b> <small class="muted">· ${p.relation === 'coach' ? 'coach' : 'athlète'}</small><br>
+        <span class="avatar sm ${p.relation === 'coach' ? 'coach' : p.relation === 'friend' ? 'friend' : ''}">${esc(p.name.charAt(0).toUpperCase())}</span>
+        <span class="peer-main"><b>${esc(p.name)}</b> <small class="muted">· ${{ coach: 'coach', athlete: 'athlète', friend: 'ami' }[p.relation]}</small><br>
         <small class="muted">${last ? esc((last.sender_id === db.me ? 'Toi : ' : '') + last.body.slice(0, 60)) : 'Aucun message'}</small></span>
         ${n ? `<span class="badge-count static">${n}</span>` : '<span aria-hidden="true">›</span>'}</a>`;
     }).join('')}</section>`;
@@ -88,11 +88,11 @@ function renderThread(root, other, showBack) {
   root.innerHTML = `
     ${showBack ? '<a class="back" href="#/messages">‹ Conversations</a>' : ''}
     <header class="chat-head">
-      <span class="avatar sm ${other.relation === 'coach' ? 'coach' : ''}">${esc(other.name.charAt(0).toUpperCase())}</span>
-      <div><h1 class="chat-title">${esc(other.name)}</h1><p class="muted small">${other.relation === 'coach' ? 'Ton coach' : 'Ton athlète'}</p></div>
+      <span class="avatar sm ${other.relation === 'coach' ? 'coach' : other.relation === 'friend' ? 'friend' : ''}">${esc(other.name.charAt(0).toUpperCase())}</span>
+      <div><h1 class="chat-title">${esc(other.name)}</h1><p class="muted small">${{ coach: 'Ton coach', athlete: 'Ton athlète', friend: 'Ton ami' }[other.relation]}</p></div>
     </header>
     ${msgs.length ? `<ol class="chat" aria-live="polite">${items}</ol>`
-      : `<section class="card empty"><p class="muted">Pas encore de message. ${other.relation === 'coach' ? 'Pose ta question à ton coach, il reçoit une notification.' : 'Envoie un conseil ou un encouragement à ton athlète.'}</p></section>`}
+      : `<section class="card empty"><p class="muted">Pas encore de message. ${{ coach: 'Pose ta question à ton coach, il reçoit une notification.', athlete: 'Envoie un conseil ou un encouragement à ton athlète.', friend: 'Envoie un encouragement 💪' }[other.relation]}</p></section>`}
     <form class="chat-form" id="chat-form">
       <textarea id="chat-input" rows="1" maxlength="2000" placeholder="Écrire à ${esc(other.name)}…" aria-label="Message">${esc(drafts.get(other.id) || '')}</textarea>
       <button class="btn btn-primary chat-send" aria-label="Envoyer">

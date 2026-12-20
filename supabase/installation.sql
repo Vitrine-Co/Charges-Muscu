@@ -8,6 +8,8 @@
 -- 0. Nettoyage (permet de relancer le script pendant le développement)
 -- ---------------------------------------------------------------------
 drop trigger if exists on_auth_user_created on auth.users;
+drop table if exists public.friend_codes       cascade;
+drop table if exists public.friendships        cascade;
 drop table if exists public.push_timers        cascade;
 drop table if exists public.push_subscriptions cascade;
 drop table if exists public.push_config        cascade;
@@ -1033,7 +1035,7 @@ language plpgsql stable security invoker set search_path = public as $$
 declare t text; v text; acc text := '';
 begin
   foreach t in array array['profiles','links','exercises','programs','program_days','program_exercises','workouts',
-      'workout_sets','cardio_sessions','body_measurements','comments','notifications','goals','messages','machine_photos'] loop
+      'workout_sets','cardio_sessions','body_measurements','comments','notifications','goals','messages','machine_photos','friendships'] loop
     if to_regclass('public.' || t) is not null then
       execute format('select count(*) || ''/'' || coalesce(max(updated_at)::text, '''') from public.%I', t) into v;
       acc := acc || t || '=' || v || ';';
@@ -1126,3 +1128,99 @@ end $$;
 drop trigger if exists trg_push_on_notification on public.notifications;
 create trigger trg_push_on_notification after insert on public.notifications
   for each row execute function public.push_on_notification();
+
+-- =====================================================================
+-- 8. Amis : deux athlètes qui voient les séances et les records l'un de l'autre
+-- =====================================================================
+create table if not exists public.friendships (
+  id         uuid primary key default gen_random_uuid(),
+  user_a     uuid not null references public.profiles(id) on delete cascade,
+  user_b     uuid not null references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  check (user_a < user_b),               -- un seul lien par paire, dans un ordre fixe
+  unique (user_a, user_b)
+);
+alter table public.friendships enable row level security;
+drop policy if exists friendships_select on public.friendships;
+create policy friendships_select on public.friendships for select to authenticated
+  using (auth.uid() in (user_a, user_b));
+drop policy if exists friendships_delete on public.friendships;
+create policy friendships_delete on public.friendships for delete to authenticated
+  using (auth.uid() in (user_a, user_b));
+grant select, delete on public.friendships to authenticated;
+
+-- Codes ami (6 caractères, 48 h, usage unique)
+create table if not exists public.friend_codes (
+  code       text primary key,
+  owner_id   uuid not null references public.profiles(id) on delete cascade,
+  expires_at timestamptz not null default now() + interval '48 hours',
+  used_at    timestamptz
+);
+alter table public.friend_codes enable row level security;
+revoke all on public.friend_codes from anon, authenticated;
+
+create or replace function public.is_friend(p_other uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from friendships
+    where (user_a = auth.uid() and user_b = p_other) or (user_b = auth.uid() and user_a = p_other));
+$$;
+
+-- Les amis se voient (profil, messages, objectifs, photos de machines)…
+create or replace function public.is_linked(p_other uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from links
+    where (coach_id = auth.uid() and athlete_id = p_other)
+       or (athlete_id = auth.uid() and coach_id = p_other))
+    or public.is_friend(p_other);
+$$;
+
+-- … et lisent les séances l'un de l'autre (sans pouvoir les modifier)
+create or replace function public.can_read_user(p_user uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select p_user = auth.uid()
+      or exists (select 1 from links where coach_id = auth.uid() and athlete_id = p_user)
+      or exists (select 1 from links where athlete_id = auth.uid() and coach_id = p_user and coach_shares_data)
+      or public.is_friend(p_user);
+$$;
+
+create or replace function public.create_friend_code()
+returns text language plpgsql security definer set search_path = public as $$
+declare
+  v_alphabet constant text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  v_bytes bytea; v_code text;
+begin
+  if auth.uid() is null then raise exception 'Non connecté'; end if;
+  delete from friend_codes where owner_id = auth.uid() and used_at is null;
+  loop
+    v_bytes := uuid_send(gen_random_uuid()); v_code := '';
+    for i in 0..5 loop v_code := v_code || substr(v_alphabet, (get_byte(v_bytes, i) % 32) + 1, 1); end loop;
+    exit when not exists (select 1 from friend_codes where code = v_code) and not exists (select 1 from invites where code = v_code);
+  end loop;
+  insert into friend_codes (code, owner_id) values (v_code, auth.uid());
+  return v_code;
+end $$;
+
+create or replace function public.redeem_friend_code(p_code text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare v_fc friend_codes%rowtype; v_id uuid; a uuid; b uuid;
+begin
+  if auth.uid() is null then raise exception 'Non connecté'; end if;
+  select * into v_fc from friend_codes where code = upper(trim(p_code)) for update;
+  if not found or v_fc.used_at is not null or v_fc.expires_at < now() then
+    raise exception 'Code invalide ou expiré';
+  end if;
+  if v_fc.owner_id = auth.uid() then raise exception 'Tu ne peux pas utiliser ton propre code'; end if;
+  a := least(v_fc.owner_id, auth.uid()); b := greatest(v_fc.owner_id, auth.uid());
+  insert into friendships (user_a, user_b) values (a, b) on conflict (user_a, user_b) do nothing returning id into v_id;
+  if v_id is null then select id into v_id from friendships where user_a = a and user_b = b; end if;
+  update friend_codes set used_at = now() where code = v_fc.code;
+  insert into notifications (recipient_id, actor_id, kind, message)
+  select v_fc.owner_id, auth.uid(), 'link', display_name || ' et toi êtes maintenant amis : vous voyez vos séances' from profiles where id = auth.uid();
+  return v_id;
+end $$;
+revoke execute on function public.create_friend_code() from public, anon;
+revoke execute on function public.redeem_friend_code(text) from public, anon;
+grant execute on function public.create_friend_code() to authenticated;
+grant execute on function public.redeem_friend_code(text) to authenticated;

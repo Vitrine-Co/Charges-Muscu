@@ -685,3 +685,33 @@ details summary { cursor: pointer; padding: 6px 0; font-weight: 600; }
 .set-row.is-drop{opacity:.85}
 .set-row.is-drop .set-n{color:var(--accent,#f3c623)}
 .plan-list li.ss-a,.plan-list li.ss-b{border-left:3px solid var(--coach,#5aa2ea);padding-left:8px}
+/* Recherche d'exercice */
+.xs{position:relative;margin:0 0 14px}
+.xs-field{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--surface-2);border-radius:14px;padding:0 14px;min-height:52px}
+.xs-field:focus-within{border-color:var(--accent)}
+.xs-field svg{width:20px;height:20px;flex:none;fill:none;stroke:var(--muted);stroke-width:2;stroke-linecap:round}
+.xs-input{flex:1;min-width:0;background:none;border:0;color:var(--text);font:inherit;font-size:1.05rem;padding:12px 0;outline:none}
+.xs-results{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.xs-results:empty{display:none}
+.xs-item{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--surface);border:1px solid var(--surface-2);border-radius:12px;padding:8px 12px;color:var(--text);font:inherit;cursor:pointer}
+.xs-item .thumb,.xs-item img{width:46px;height:46px;border-radius:8px;flex:none;object-fit:cover}
+.xs-main{flex:1;min-width:0;display:flex;flex-direction:column}
+.xs-main b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xs-main small{color:var(--muted)}
+.xs-main strong{color:var(--accent)}
+.xs-go{color:var(--muted);font-size:1.4rem}
+.xs-empty{padding:8px 4px}
+.xs-kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.xs-hist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.xs-hist a{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid var(--surface-2);color:var(--text);text-decoration:none}
+.xs-date{flex:none;width:96px;font-weight:600;display:flex;flex-direction:column}
+.xs-date small{color:var(--muted);font-weight:400}
+.xs-sets{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.xs-sets span{background:var(--surface-2);border-radius:8px;padding:2px 8px;font-variant-numeric:tabular-nums}
+.xs-sets span.drop{opacity:.75}
+.xs .xs-input,.xs .xs-input:focus{border:0;box-shadow:none;outline:none;background:none;min-height:0;padding:12px 0;width:auto;border-radius:0}
+.xs-kpis .kpi span{font-size:1.6rem;line-height:1.1;white-space:nowrap}
+.xs-sets{flex:1;min-width:0}
+.xs-date{width:78px;font-size:.92rem}
+.xs-sets{gap:4px}
+.xs-sets span{font-size:.88rem;padding:2px 6px}

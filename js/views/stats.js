@@ -103,6 +103,8 @@ export function renderStats(root) {
   const counts = new Map();
   setsOf(uid).forEach((s) => { if (!s.is_warmup) counts.set(s.exercise_id, (counts.get(s.exercise_id) || 0) + 1); });
   const exList = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id);
+  const wanted = sessionStorage.getItem('charge-stats-ex'); // venu de la recherche d'exercice
+  if (wanted) { sessionStorage.removeItem('charge-stats-ex'); if (exList.includes(wanted)) { selectedEx = wanted; setTimeout(() => root.querySelector('#ex-select')?.closest('section')?.scrollIntoView({ block: 'start' }), 60); } }
   if (!selectedEx || !exList.includes(selectedEx)) selectedEx = exList[0] || null;
 
   // calendrier : 18 dernières semaines

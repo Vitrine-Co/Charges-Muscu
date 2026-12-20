@@ -11,6 +11,8 @@ import { isoDate, isoWeekday, WEEKDAYS, mondayOf, uuid, fmtNum, fmtShort, setVol
 import { createDefaultProgram } from './program.js';
 import { activeWorkoutId, setActiveWorkout, tidyWorkouts } from './session.js';
 import { coachBoardHtml, bindCoachBoard } from './coach-home.js';
+import { searchHtml, bindSearch } from '../exo-search.js';
+import { currentSubject } from './people.js';
 
 export function startWorkout({ label = 'Séance libre', programDayId = null, date = isoDate() } = {}) {
   const id = uuid();
@@ -185,6 +187,7 @@ export function renderToday(root) {
         ${unread ? `<span class="badge-count">${unread}</span>` : ''}
       </button>
     </header>
+    ${searchHtml(isCoach ? 'Chercher un exercice de ton athlète…' : 'Chercher une machine, un exercice…')}
     ${isCoach ? coachBoardHtml() : ''}
     ${main}
     ${alt}
@@ -206,6 +209,9 @@ export function renderToday(root) {
 
   bindGoals(root, me, () => renderToday(root));
   bindCoachBoard(root);
+  // coach : on cherche dans les séances de son athlète
+  bindSearch(root, () => (!isCoach ? me : currentSubject() !== me ? currentSubject()
+    : db.links.find((l) => l.coach_id === me)?.athlete_id || me));
   bindRecapClose(root, () => renderToday(root));
   root.querySelectorAll('[data-start]').forEach((b) => b.addEventListener('click', () => {
     const d = prog.days.find((x) => x.id === b.dataset.start);

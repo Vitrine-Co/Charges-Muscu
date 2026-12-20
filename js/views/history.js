@@ -6,6 +6,7 @@ import { fmtShort, fmtMonth, fmtNum, setVolume, e1rm, round, computeRecords, uui
 import { currentSubject, subjectChipsHtml, bindSubjectChips } from './people.js';
 import { CARDIO, openCardioSheet, openPastSheet } from './today.js';
 import { activeWorkoutId, setActiveWorkout } from './session.js';
+import { searchHtml, bindSearch } from '../exo-search.js';
 
 let filter = 'all'; // all | muscu | cardio
 
@@ -62,6 +63,7 @@ export function renderHistory(root) {
       ${uid === db.me ? `<div class="row-2 head-actions"><button class="btn btn-ghost btn-sm" id="past-w">＋ Séance passée</button>
         <button class="btn btn-ghost btn-sm" id="import-notes">Importer des notes</button></div>` : ''}
     ${subjectChipsHtml(uid)}
+    ${searchHtml()}
     <div class="segmented" role="tablist">
       ${[['all', 'Tout'], ['muscu', 'Muscu'], ['cardio', 'Cardio']].map(([k, l]) =>
         `<button role="tab" data-filter="${k}" aria-selected="${filter === k}">${l}</button>`).join('')}
@@ -69,6 +71,7 @@ export function renderHistory(root) {
     ${html || `<section class="card empty"><p class="big">Aucune séance</p><p class="muted">${uid === db.me ? 'Lance ta première séance depuis l’onglet Séance, ou importe tes anciennes notes avec le bouton en haut.' : 'Rien d’enregistré pour le moment.'}</p></section>`}
   `;
   bindSubjectChips(root, () => renderHistory(root));
+  bindSearch(root, () => uid);
   root.querySelectorAll('[data-filter]').forEach((b) => b.addEventListener('click', () => { filter = b.dataset.filter; renderHistory(root); }));
   root.querySelector('#import-notes')?.addEventListener('click', openImportSheet);
   root.querySelector('#past-w')?.addEventListener('click', openPastSheet);

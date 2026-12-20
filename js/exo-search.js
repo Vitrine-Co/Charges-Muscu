@@ -118,7 +118,7 @@ function matchLevel(parts, h, fuzzy) {
 }
 
 // Séances (par date, de la plus récente à la plus ancienne) où l'exercice a été fait
-function sessionsOf(uid, exId) {
+export function sessionsOf(uid, exId) {
   const byW = new Map();
   for (const s of db.workout_sets) {
     if (s.user_id !== uid || s.exercise_id !== exId || s.is_warmup || !(s.reps > 0)) continue;
@@ -132,7 +132,7 @@ function sessionsOf(uid, exId) {
 }
 
 // La « meilleure » série d'une liste : charge max (min pour l'assistance), puis le plus de reps
-function topSet(exId, sets) {
+export function topSet(exId, sets) {
   const work = sets.filter((s) => !s.is_dropset);
   const list = work.length ? work : sets;
   const asc = isAssisted(exId);
@@ -144,7 +144,7 @@ function topSet(exId, sets) {
   }, null);
 }
 
-function recordOf(exId, sessions) {
+export function recordOf(exId, sessions) {
   const all = sessions.flatMap((x) => x.sets.filter((s) => !s.is_dropset));
   if (!all.length) return null;
   if (isTimed(exId) || all.every((s) => !(Number(s.weight_kg) > 0))) return all.reduce((b, s) => (s.reps > b.reps ? s : b));
@@ -153,9 +153,9 @@ function recordOf(exId, sessions) {
 }
 
 // « 140 kg × 9 » (ou « 45 s », « 12 reps » au poids du corps)
-const fmt = (s) => (!s ? '' : isTimed(s.exercise_id) || !(Number(s.weight_kg) > 0) ? (isTimed(s.exercise_id) ? fmtSet(s) : `${s.reps} reps`) : `${fmtNum(s.weight_kg, 2)} kg × ${s.reps}`);
+export const fmt = (s) => (!s ? '' : isTimed(s.exercise_id) || !(Number(s.weight_kg) > 0) ? (isTimed(s.exercise_id) ? fmtSet(s) : `${s.reps} reps`) : `${fmtNum(s.weight_kg, 2)} kg × ${s.reps}`);
 
-const ago = (d) => {
+export const ago = (d) => {
   const days = Math.round((new Date(new Date().toDateString()) - new Date(d + 'T00:00')) / 864e5);
   return days <= 0 ? "aujourd'hui" : days === 1 ? 'hier' : days < 7 ? `il y a ${days} j` : days < 60 ? `il y a ${Math.round(days / 7)} sem.` : `il y a ${Math.round(days / 30)} mois`;
 };
@@ -251,4 +251,24 @@ export function openExerciseHistory(uid, exId) {
     </div>`);
   sheet.el.querySelector('[data-stats]')?.addEventListener('click', () => { sessionStorage.setItem('charge-stats-ex', exId); setSubject(uid); });
   sheet.el.querySelectorAll('a[href^="#/"]').forEach((l) => l.addEventListener('click', () => sheet.close()));
+}
+
+// Résumé d'un exercice : dernière fois (meilleure série), record, nombre de séances
+export function exerciseSummary(uid, exId) {
+  const sessions = sessionsOf(uid, exId);
+  if (!sessions.length) return null;
+  return { sessions, lastDate: sessions[0].w.performed_on, last: topSet(exId, sessions[0].sets), record: recordOf(exId, sessions) };
+}
+
+// Pour chaque groupe musculaire : date de la dernière séance qui l'a travaillé (full body / rotation)
+export function muscleRecency(uid) {
+  const wById = new Map(db.workouts.map((w) => [w.id, w]));
+  const last = new Map();
+  for (const st of db.workout_sets) {
+    if (st.user_id !== uid || st.is_warmup || !(st.reps > 0)) continue;
+    const m = exerciseOf(st.exercise_id)?.muscle_group, w = wById.get(st.workout_id);
+    if (!m || !w) continue;
+    if (!last.has(m) || w.performed_on > last.get(m)) last.set(m, w.performed_on);
+  }
+  return last;
 }

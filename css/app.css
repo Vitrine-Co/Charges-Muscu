@@ -715,3 +715,14 @@ details summary { cursor: pointer; padding: 6px 0; font-weight: 600; }
 .xs-date{width:78px;font-size:.92rem}
 .xs-sets{gap:4px}
 .xs-sets span{font-size:.88rem;padding:2px 6px}
+/* Liste d'ajout : séparateurs et infos */
+.picker-sep{list-style:none;margin:14px 2px 6px;font-size:.8rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.picker-item small strong{color:var(--accent)}
+.picker-item.is-in{opacity:.6}
+/* Séance libre : muscles travaillés */
+.coverage{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.cov{font-size:.82rem;padding:4px 10px;border-radius:99px;background:var(--surface);border:1px solid var(--surface-2);color:var(--muted)}
+.cov.on{background:color-mix(in srgb,var(--ok,#4cc38a) 18%,transparent);border-color:var(--ok,#4cc38a);color:var(--text);font-weight:600}
+.cov small{opacity:.8}
+.last-time b.rec{color:var(--accent)}
+.due{display:flex;flex-direction:column;gap:6px;margin:4px 0 6px}

@@ -11,7 +11,7 @@ import { isoDate, isoWeekday, WEEKDAYS, mondayOf, uuid, fmtNum, fmtShort, setVol
 import { createDefaultProgram } from './program.js';
 import { activeWorkoutId, setActiveWorkout, tidyWorkouts } from './session.js';
 import { coachBoardHtml, bindCoachBoard } from './coach-home.js';
-import { searchHtml, bindSearch } from '../exo-search.js';
+import { searchHtml, bindSearch, muscleRecency, ago } from '../exo-search.js';
 import { currentSubject } from './people.js';
 
 export function startWorkout({ label = 'Séance libre', programDayId = null, date = isoDate() } = {}) {
@@ -57,6 +57,28 @@ export function openPastSheet() {
     sheet.close();
     startWorkout({ label: d?.label || 'Séance libre', programDayId: d?.id || null, date });
   });
+}
+
+// Séances libres (full body, jours irréguliers) : on démarre et on ajoute au fur et à mesure
+const MAIN_MUSCLES = ['Pectoraux', 'Dos', 'Épaules', 'Quadriceps', 'Ischios', 'Fessiers', 'Biceps', 'Triceps', 'Abdos', 'Mollets'];
+function freeHeroHtml(me, doneTodayCount) {
+  const lastW = workoutsOf(me).find((w) => setsOfWorkout(w.id).length);
+  const rec = muscleRecency(me);
+  const days = (d) => Math.round((new Date(new Date().toDateString()) - new Date(d + 'T00:00')) / 864e5);
+  // les muscles qui attendent depuis le plus longtemps (jamais travaillés d'abord)
+  const due = MAIN_MUSCLES.map((m) => ({ m, d: rec.has(m) ? days(rec.get(m)) : Infinity }))
+    .sort((a, b) => b.d - a.d).filter((x) => x.d >= 4).slice(0, 5);
+  const paused = db.programs.find((p) => p.owner_id === me && !p.is_active);
+  return `<section class="card hero">
+      <p class="eyebrow">Full body · séance libre</p>
+      <h2 class="hero-title">${doneTodayCount ? 'Encore une ?' : 'Prêt à t\'entraîner ?'}</h2>
+      <p class="muted">${lastW ? `Dernière séance : <b>${esc(ago(lastW.performed_on))}</b> (${esc(fmtShort(lastW.performed_on))})` : 'Ta première séance t\'attend.'}</p>
+      ${due.length && lastW ? `<div class="due"><span class="muted small">À travailler en priorité</span>
+        <div class="chips">${due.map((x) => `<span class="cov">${esc(x.m)} <small>${x.d === Infinity ? 'jamais' : x.d + ' j'}</small></span>`).join('')}</div></div>` : ''}
+      <button class="btn btn-primary btn-xl" id="start-free">Démarrer ma séance</button>
+      ${paused ? `<button class="btn-link" id="resume-prog">Reprendre mon programme « ${esc(paused.name)} »</button>`
+        : `<button class="btn-link" id="default-prog">Plutôt suivre un programme ? Créer un split de départ</button>`}
+    </section>`;
 }
 
 const fmtTarget = (it) =>
@@ -122,13 +144,7 @@ export function renderToday(root) {
         <a class="btn btn-ghost" href="#/program/${me}">Mon programme</a></div>
       </section>`;
   } else {
-    main = `<section class="card hero">
-        <p class="eyebrow">Programme</p>
-        <h2 class="hero-title">Pas encore de programme</h2>
-        <p class="muted">Crée ton split de départ : mardi pecs-bras, jeudi dos, samedi jambes. Tu pourras tout modifier ensuite.</p>
-        <button class="btn btn-primary btn-xl" id="default-prog">Créer mon programme de départ</button>
-        <a class="btn btn-ghost" href="#/program/${me}">Composer mon programme</a>
-      </section>`;
+    main = freeHeroHtml(me, doneToday.length);
   }
 
   // ---- Autres séances possibles ----
@@ -218,6 +234,11 @@ export function renderToday(root) {
     startWorkout({ label: d.label, programDayId: d.id });
   }));
   root.querySelector('#free')?.addEventListener('click', () => startWorkout());
+  root.querySelector('#start-free')?.addEventListener('click', () => startWorkout({ label: 'Full body' }));
+  root.querySelector('#resume-prog')?.addEventListener('click', () => {
+    const p = db.programs.find((x) => x.owner_id === me && !x.is_active);
+    if (p) { save('programs', { ...p, is_active: true, updated_at: new Date().toISOString() }); toast('Programme repris ✔', 'ok'); renderToday(root); }
+  });
   root.querySelector('#past')?.addEventListener('click', openPastSheet);
   root.querySelector('#default-prog')?.addEventListener('click', () => {
     createDefaultProgram(me);

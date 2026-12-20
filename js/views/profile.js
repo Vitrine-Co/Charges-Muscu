@@ -1,7 +1,7 @@
 // Onglet Profil : identité, lien coach/athlète, programme, réglages, synchro, export, déconnexion.
 import { supa, frError } from '../supa.js';
 import { state, updateProfile } from '../state.js';
-import { db, refresh, flush, wipeLocal, linkedPeople, pendingCount, programOf, readableUserIds, nameOf } from '../store.js';
+import { db, save, refresh, flush, wipeLocal, linkedPeople, pendingCount, programOf, readableUserIds, nameOf } from '../store.js';
 import { esc, $, toast, withBusy, confirmDialog, openSheet, ROLE_LABEL } from '../ui.js';
 import { getSettings, setSetting } from '../settings.js';
 import { exportSets, exportCardio, exportBody } from '../export.js';
@@ -19,6 +19,7 @@ export function renderProfile(root) {
   const athletes = people.filter((x) => x.relation === 'athlete');
   const coaches = people.filter((x) => x.relation === 'coach');
   const myProg = programOf(db.me);
+  const pausedProg = !myProg && db.programs.find((x) => x.owner_id === db.me && !x.is_active);
   const s = getSettings();
   const pending = pendingCount();
   const isCoach = p.role === 'coach';
@@ -27,7 +28,7 @@ export function renderProfile(root) {
 
   const progSummary = (prog) => prog
     ? prog.days.map((d) => (prog.program.mode === 'rotation' ? esc(d.label) : `${WEEKDAYS[d.weekday].slice(0, 3)}. ${esc(d.label)}`)).join(prog.program.mode === 'rotation' ? ' → ' : ' · ')
-    : 'Aucun programme';
+    : 'Séances libres (full body), sans programme';
 
   root.innerHTML = `
     <header class="page-head"><h1>Profil</h1></header>
@@ -71,6 +72,9 @@ export function renderProfile(root) {
       <h2>Mon programme</h2>
       <p class="muted">${progSummary(myProg)}</p>
       <a class="btn btn-ghost" href="#/program/me">${myProg ? 'Modifier mon programme' : 'Créer mon programme'}</a>
+      ${myProg ? '<button class="btn btn-ghost" id="go-free">Passer en séances libres (full body)</button>'
+        : pausedProg ? `<button class="btn btn-ghost" id="resume-prog">Reprendre « ${esc(pausedProg.name)} »</button>` : ''}
+      ${!myProg ? '<p class="muted small">Mode séances libres : tu démarres quand tu veux et tu ajoutes tes exercices au fur et à mesure.</p>' : ''}
     </section>
 
     ${reminderSectionHtml()}
@@ -189,6 +193,17 @@ export function renderProfile(root) {
   });
 
   fillPushBox(root);
+
+  // ---- Programme ou séances libres ----
+  $('#go-free', root)?.addEventListener('click', async () => {
+    if (!(await confirmDialog('Passer en séances libres ? Ton programme est mis de côté (rien n\'est effacé) : tu pourras le reprendre ici.', { ok: 'Passer en libre' }))) return;
+    save('programs', { ...myProg.program, is_active: false, updated_at: new Date().toISOString() });
+    toast('Mode séances libres ✔', 'ok'); renderProfile(root);
+  });
+  $('#resume-prog', root)?.addEventListener('click', () => {
+    save('programs', { ...pausedProg, is_active: true, updated_at: new Date().toISOString() });
+    toast('Programme repris ✔', 'ok'); renderProfile(root);
+  });
 
   // ---- Données ----
   $('#sync', root).addEventListener('click', (e) => withBusy(e.currentTarget, async () => {

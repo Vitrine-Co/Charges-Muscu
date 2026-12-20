@@ -9,7 +9,8 @@ import { goalsOf, progressOf, goalTitle } from '../goals.js';
 import { uuid, e1rm, fmtNum, fmtDay, round, isoDate, toNum, toField } from '../calc.js';
 import { getSettings } from '../settings.js';
 import { startRest, primeAudio, stop as stopTimer } from '../timer.js';
-import { openExercisePicker } from '../picker.js';
+import { openExercisePicker, MUSCLES } from '../picker.js';
+import { exerciseSummary, fmt as fmtKg } from '../exo-search.js';
 import { openCardioSheet, CARDIO } from './today.js';
 
 // ---------- Séance en cours (mémorisée sur le téléphone) ----------
@@ -68,6 +69,19 @@ function exerciseOrder(w, sets) {
   sets.forEach((s) => add(s.exercise_id));
   getExtra(w.id).forEach(add);
   return order;
+}
+
+// Full body : muscles déjà travaillés dans cette séance
+function coverageHtml(sets) {
+  const count = new Map();
+  sets.filter((s) => !s.is_warmup).forEach((s) => {
+    const m = exerciseOf(s.exercise_id)?.muscle_group;
+    if (m) count.set(m, (count.get(m) || 0) + 1);
+  });
+  const main = ['Pectoraux', 'Dos', 'Épaules', 'Quadriceps', 'Ischios', 'Fessiers', 'Biceps', 'Triceps', 'Abdos', 'Mollets'];
+  const list = [...main, ...MUSCLES.filter((m) => count.has(m) && !main.includes(m))];
+  return `<section class="coverage" aria-label="Muscles travaillés">${list.map((m) =>
+    `<span class="cov ${count.has(m) ? 'on' : ''}">${count.has(m) ? '✓ ' : ''}${esc(m)}${count.get(m) ? ` <small>${count.get(m)}</small>` : ''}</span>`).join('')}</section>`;
 }
 
 // Série « de travail » : ni échauffement, ni dégressive (enchaînée sans repos après une série)
@@ -144,7 +158,7 @@ export function renderSession(root, workoutId) {
     const items = plannedItems(w);
     const ssNext = supersetNext(items, exId);
     const ssPrev = items.find((x, i) => x.superset_next && items[i + 1]?.exercise_id === exId)?.exercise_id;
-    const target = p ? `${p.target_sets} × ${esc(fmtReps(exId, p.target_reps))}${p.target_weight_kg ? ` · ${fmtNum(p.target_weight_kg, 2)} kg` : ''} · repos ${Math.floor(p.rest_seconds / 60)}:${String(p.rest_seconds % 60).padStart(2, '0')}` : 'Hors programme';
+    const target = p ? `${p.target_sets} × ${esc(fmtReps(exId, p.target_reps))}${p.target_weight_kg ? ` · ${fmtNum(p.target_weight_kg, 2)} kg` : ''} · repos ${Math.floor(p.rest_seconds / 60)}:${String(p.rest_seconds % 60).padStart(2, '0')}` : (() => { const sm = exerciseSummary(w.user_id, exId); return sm?.record ? `Max ${esc(fmtKg(sm.record))}` : 'Nouvel exercice'; })();
     const complete = p && workCount >= p.target_sets;
     let body = '';
     if (isOpen) {
@@ -157,6 +171,7 @@ export function renderSession(root, workoutId) {
         ${!done.length ? (() => { const a = advise(w.user_id, exId, p, w.id); return `<p class="advice advice-${a.kind}"><span aria-hidden="true">${ADVICE_ICON[a.kind]}</span> ${esc(a.text)}</p>`; })() : ''}
         ${last ? `<p class="last-time"><span>Dernière fois, ${fmtDay(last.workout.performed_on)}</span>
           ${last.sets.map((s) => `<b class="${s.is_warmup ? 'warm' : ''}">${esc(fmtSet(s))}</b>`).join(' ')}</p>` : '<p class="last-time"><span>Première fois sur cet exercice</span></p>'}
+        ${(() => { const sm = last && exerciseSummary(w.user_id, exId); return sm?.record && sm.sessions.length > 1 ? `<p class="last-time"><span>Ton max${isAssisted(exId) ? ' (le moins d\'assistance)' : ''}, ${fmtDay(sm.sessions.find((x) => x.sets.includes(sm.record))?.w.performed_on || sm.lastDate)}</span> <b class="rec">🏆 ${esc(fmtKg(sm.record))}</b></p>` : ''; })()}
         ${p?.notes ? `<p class="coach-note">📝 ${esc(p.notes)}</p>` : ''}
         ${done.length ? `<ol class="set-list">${done.map((s, i) => {
           const est = e1rm(s.weight_kg, s.reps);
@@ -214,7 +229,9 @@ export function renderSession(root, workoutId) {
         <p class="muted small">${isToday ? `<span id="chrono">${elapsed()} min</span> · ` : `${fmtDay(w.performed_on)} · `}${sets.length} série${sets.length > 1 ? 's' : ''}</p>
       </div>
     </header>
-    ${order.length ? order.map(card).join('') : `<section class="card empty"><p class="big">Séance libre</p><p class="muted">Ajoute ton premier exercice.</p></section>`}
+    ${!w.program_day_id && order.length ? coverageHtml(sets) : ''}
+    ${order.length ? order.map(card).join('') : `<section class="card empty stack-tight"><p class="big">C'est parti 💪</p><p class="muted">Ajoute les exercices au fur et à mesure : tu verras ta dernière charge et ton max pour chacun.</p>
+      <button class="btn btn-primary btn-xl" id="add-first">＋ Ajouter un exercice</button></section>`}
     ${cardio.map((c) => `<button class="card cardio-row" data-cardio="${c.id}">🏃 ${esc(CARDIO[c.machine] || c.machine)} · ${fmtNum(c.duration_min)} min${c.distance_km ? ` · ${fmtNum(c.distance_km, 2)} km` : ''}${c.avg_hr ? ` · ${c.avg_hr} bpm` : ''}</button>`).join('')}
     <div class="row-2">
       <button class="btn btn-ghost" id="add-ex">＋ Exercice</button>
@@ -312,14 +329,17 @@ export function renderSession(root, workoutId) {
       editSet(db.workout_sets.find((s) => s.id === b.dataset.edit), () => renderSession(root, w.id))));
   }
 
-  root.querySelector('#add-ex').addEventListener('click', () => openExercisePicker({
+  const pick = () => openExercisePicker({
+    uid: w.user_id, exclude: order,
     onPick: (ex) => {
       if (!order.includes(ex.id)) setExtra(w.id, [...getExtra(w.id), ex.id]);
       openExId = ex.id;
       renderSession(root, w.id);
       root.querySelector(`[data-ex="${ex.id}"]`)?.scrollIntoView({ block: 'start' });
     },
-  }));
+  });
+  root.querySelector('#add-ex').addEventListener('click', pick);
+  root.querySelector('#add-first')?.addEventListener('click', pick);
   root.querySelector('#add-cardio').addEventListener('click', () =>
     openCardioSheet({ workoutId: w.id, onSaved: () => renderSession(root, w.id) }));
   root.querySelectorAll('[data-cardio]').forEach((b) => b.addEventListener('click', () =>

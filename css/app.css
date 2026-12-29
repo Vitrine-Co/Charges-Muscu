@@ -733,3 +733,10 @@ details summary { cursor: pointer; padding: 6px 0; font-weight: 600; }
 .lang-picker .chip { flex: 1 1 auto; justify-content: center; }
 .auth-lang { margin-top: 8px; }
 .auth-lang .lang-picker { justify-content: center; }
+
+/* Séances préparées par le coach */
+.prep-head { display: flex; flex-direction: column; gap: 2px; }
+.prep-head h3 { margin: 0; font: 800 1.2rem/1.15 var(--display); }
+.prep-card .plan-list li:first-child { border-top: 0; }
+.coach-tools { display: flex; flex-direction: column; gap: 8px; }
+.prep-btn { width: 100%; border-style: dashed; }

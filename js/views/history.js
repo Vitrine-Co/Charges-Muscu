@@ -8,6 +8,7 @@ import { CARDIO, openCardioSheet, openPastSheet } from './today.js';
 import { activeWorkoutId, setActiveWorkout } from './session.js';
 import { searchHtml, bindSearch } from '../exo-search.js';
 import { locale } from '../i18n.js';
+import { addPreparedSession, preparedToast, myAthletes, pickPerson } from './program.js';
 
 let filter = 'all'; // all | muscu | cardio
 
@@ -98,6 +99,20 @@ function openCardioDetail(c, onChange) {
 // ---------------------------------------------------------------------
 // Détail d'une séance
 // ---------------------------------------------------------------------
+// Séance faite -> objectifs de séance préparée (séries de travail, fourchette de reps, charge max)
+function workoutToItems(byEx) {
+  return [...byEx.entries()].map(([exId, list]) => {
+    const work = list.filter((s) => !s.is_warmup && !s.is_dropset);
+    const base = work.length ? work : list;
+    const reps = base.map((s) => Number(s.reps) || 0).filter((r) => r > 0);
+    const lo = reps.length ? Math.min(...reps) : 0, hi = reps.length ? Math.max(...reps) : 0;
+    const kg = Math.max(0, ...base.map((s) => Number(s.weight_kg) || 0));
+    return { exercise_id: exId, target_sets: base.length || 3,
+      target_reps: !hi ? (isTimed(exId) ? '30-60' : '8-12') : lo === hi ? String(hi) : `${lo}-${hi}`,
+      target_weight_kg: kg || null, rest_seconds: isTimed(exId) ? 60 : 90 };
+  });
+}
+
 export function renderWorkout(root, id) {
   const w = db.workouts.find((x) => x.id === id);
   if (!w) {
@@ -106,6 +121,7 @@ export function renderWorkout(root, id) {
     return;
   }
   const mine = w.user_id === db.me;
+  const athletes = mine ? myAthletes() : [];
   const sets = setsOfWorkout(w.id);
   const wById = new Map(db.workouts.map((x) => [x.id, x]));
   const { prSetIds } = computeRecords(setsOf(w.user_id).filter((s) => !isAssisted(s.exercise_id)), wById);
@@ -128,6 +144,10 @@ export function renderWorkout(root, id) {
       <div class="kpi"><span>${sets.filter((s) => !s.is_warmup && !s.is_dropset).length}</span><small>séries</small></div>
       <div class="kpi"><span>${fmtNum(vol / 1000, 2)}</span><small>tonnes</small></div>
     </section>
+    ${mine && athletes.length && byEx.size ? `<section class="card stack-tight send-prep">
+      <p class="small muted">Tu as préparé cette séance pour ${esc(athletes.map(nameOf).join(' / '))} ? Envoie-la : elle apparaîtra sur son accueil, prête à démarrer, avec tes séries, reps et charges comme objectifs.</p>
+      <button class="btn btn-primary" id="send-prep">📤 Envoyer à ${esc(athletes.length > 1 ? '…' : nameOf(athletes[0]))}</button>
+    </section>` : ''}
     ${w.notes ? `<section class="card note"><p data-noi18n>${esc(w.notes)}</p></section>` : ''}
     ${[...byEx.entries()].map(([exId, list]) => {
       let n = 0;
@@ -162,6 +182,12 @@ export function renderWorkout(root, id) {
     </div>` : ''}
   `;
 
+  root.querySelector('#send-prep')?.addEventListener('click', async () => {
+    const to = athletes.length > 1 ? await pickPerson(athletes) : athletes[0];
+    if (!to) return;
+    if (!(await confirmDialog(`Envoyer « ${w.split_label || 'Séance'} » à ${nameOf(to)} comme séance préparée ?`, { ok: 'Envoyer' }))) return;
+    preparedToast(addPreparedSession(to, w.split_label || 'Séance du coach', workoutToItems(byEx)), to);
+  });
   root.querySelector('.comment-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const ta = e.currentTarget.querySelector('textarea');

@@ -889,6 +889,26 @@ export const DICT = {
   "exos": ["exercises", "ejercicios"],
   "exo": ["exercise", "ejercicio"],
   "kg ×": ["kg ×", "kg ×"],
+  // Séances préparées
+  "Séances au choix": ["Pick-a-session", "Sesiones a elegir"],
+  "Préparées par": ["Prepared by", "Preparadas por"],
+  "Tes séances préparées": ["Your prepared sessions", "Tus sesiones preparadas"],
+  "Démarrer cette séance": ["Start this session", "Empezar esta sesión"],
+  "pas encore faite": ["not done yet", "aún no hecha"],
+  "faite": ["done", "hecha"],
+  "Aucune séance préparée pour l'instant": ["No prepared session yet", "Aún no hay sesiones preparadas"],
+  "peut en ajouter depuis son téléphone": ["can add some from their phone", "puede agregarlas desde su teléfono"],
+  "＋ Préparer une séance pour": ["＋ Prepare a session for", "＋ Preparar una sesión para"],
+  "＋ Ajouter une séance": ["＋ Add a session", "＋ Añadir una sesión"],
+  "Supprimer la séance": ["Delete session", "Borrar la sesión"],
+  "Nouvelle séance": ["New session", "Nueva sesión"],
+  "Séances préparées": ["Prepared sessions", "Sesiones preparadas"],
+  "Envoyer à…": ["Send to…", "Enviar a…"],
+  "📤 Envoyer à": ["📤 Send to", "📤 Enviar a"],
+  "Envoyer": ["Send", "Enviar"],
+  "Chaque séance doit avoir un nom": ["Each session needs a name", "Cada sesión necesita un nombre"],
+  "Ajoute au moins un exercice à cette séance": ["Add at least one exercise to this session", "Agrega al menos un ejercicio a esta sesión"],
+  "la voit sur son accueil": ["sees it on their home screen", "la ve en su inicio"],
 };
 
 // Phrases avec des nombres et des accords (pluriels)

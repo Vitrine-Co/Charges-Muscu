@@ -354,3 +354,13 @@ revoke execute on function public.create_friend_code() from public, anon;
 revoke execute on function public.redeem_friend_code(text) from public, anon;
 grant execute on function public.create_friend_code() to authenticated;
 grant execute on function public.redeem_friend_code(text) to authenticated;
+
+-- =====================================================================
+-- 9. Séances préparées : programme « au choix » (le coach prépare des séances
+--    sans jour fixe, l'athlète choisit laquelle il fait). weekday = simple ordre.
+-- =====================================================================
+alter table public.programs drop constraint if exists programs_mode_check;
+alter table public.programs add constraint programs_mode_check check (mode in ('week','rotation','free'));
+create or replace function public.app_version() returns int
+language sql stable as 'select 6';
+grant execute on function public.app_version() to authenticated, anon;

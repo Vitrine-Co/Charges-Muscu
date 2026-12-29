@@ -1,6 +1,6 @@
 // Onglet "Séance" : le programme du jour, la semaine en cours, le cardio, les notifications.
-import { db, save, remove, programOf, plannedDay, isRotation, workoutsOf, cardioOf, setsOfWorkout, exerciseName, linkedPeople, isTimed, fmtReps,
-  unreadCount, markNotificationsRead } from '../store.js';
+import { db, save, remove, programOf, plannedDay, isRotation, isFreeChoice, hasFixedDays, workoutsOf, cardioOf, setsOfWorkout, exerciseName, linkedPeople, isTimed, fmtReps,
+  unreadCount, markNotificationsRead, nameOf } from '../store.js';
 import { state } from '../state.js';
 import { esc, fmtDateLong, openSheet, toast, confirmDialog } from '../ui.js';
 import { thumb } from '../exo-img.js';
@@ -62,7 +62,7 @@ export function openPastSheet() {
 
 // Séances libres (full body, jours irréguliers) : on démarre et on ajoute au fur et à mesure
 const MAIN_MUSCLES = ['Pectoraux', 'Dos', 'Épaules', 'Quadriceps', 'Ischios', 'Fessiers', 'Biceps', 'Triceps', 'Abdos', 'Mollets'];
-function freeHeroHtml(me, doneTodayCount) {
+function freeHeroHtml(me, doneTodayCount, hasPrepared = false) {
   const lastW = workoutsOf(me).find((w) => setsOfWorkout(w.id).length);
   const rec = muscleRecency(me);
   const days = (d) => Math.round((new Date(new Date().toDateString()) - new Date(d + 'T00:00')) / 864e5);
@@ -77,9 +77,29 @@ function freeHeroHtml(me, doneTodayCount) {
       ${due.length && lastW ? `<div class="due"><span class="muted small">À travailler en priorité</span>
         <div class="chips">${due.map((x) => `<span class="cov">${esc(x.m)} <small>${x.d === Infinity ? 'jamais' : x.d + ' j'}</small></span>`).join('')}</div></div>` : ''}
       <button class="btn btn-primary btn-xl" id="start-free">Démarrer ma séance</button>
-      ${paused ? `<button class="btn-link" id="resume-prog">Reprendre mon programme « ${esc(paused.name)} »</button>`
+      ${hasPrepared ? '' : paused ? `<button class="btn-link" id="resume-prog">Reprendre mon programme « ${esc(paused.name)} »</button>`
         : `<button class="btn-link" id="default-prog">Plutôt suivre un programme ? Créer un split de départ</button>`}
     </section>`;
+}
+
+// Séances préparées (programme « au choix ») : souvent faites par le coach
+function preparedHtml(prog, me) {
+  const coach = db.links.find((l) => l.athlete_id === me)?.coach_id;
+  const title = coach ? `Préparées par ${esc(nameOf(coach))}` : 'Tes séances préparées';
+  const ws = workoutsOf(me);
+  return `<section class="stack-tight" id="prepared">
+    <h2 class="section-title">${title}</h2>
+    ${prog.days.length ? prog.days.map((d) => {
+      const last = ws.find((w) => w.program_day_id === d.id && setsOfWorkout(w.id).length);
+      return `<section class="card prep-card stack-tight">
+        <div class="prep-head"><h3>${esc(d.label)}</h3><small class="muted">${d.items.length} exercice${d.items.length > 1 ? 's' : ''}${last ? ` · faite ${esc(ago(last.performed_on))}` : ' · pas encore faite'}</small></div>
+        ${d.items.length ? `<ol class="plan-list">${d.items.map((it, i, arr) => `
+          <li class="${it.superset_next ? 'ss-a' : ''} ${arr[i - 1]?.superset_next ? 'ss-b' : ''}"><button class="plan-pic" data-photo="${it.exercise_id}" aria-label="Photos : ${esc(exerciseName(it.exercise_id))}">${thumb(it.exercise_id)}</button>
+            <span>${esc(exerciseName(it.exercise_id))}<small>${it.superset_next || arr[i - 1]?.superset_next ? '🔗 ' : ''}${fmtTarget(it)}</small>${it.notes ? `<small class="muted" data-noi18n>${esc(it.notes)}</small>` : ''}${adviceLine(it)}</span></li>`).join('')}</ol>` : ''}
+        <button class="btn btn-primary" data-start="${d.id}">Démarrer cette séance</button>
+      </section>`;
+    }).join('') : `<section class="card"><p class="muted small">Aucune séance préparée pour l'instant${coach ? ` : ${esc(nameOf(coach))} peut en ajouter depuis son téléphone` : ''}.</p></section>`}
+  </section>`;
 }
 
 const fmtTarget = (it) =>
@@ -129,14 +149,14 @@ export function renderToday(root) {
         ${doneToday.length ? `<p class="ok-line">✔ Déjà une séance enregistrée aujourd'hui</p>` : ''}
         <button class="btn btn-primary btn-xl" data-start="${day.id}">Commencer la séance</button>
       </section>`;
-  } else if (prog) {
+  } else if (prog && !isFreeChoice(prog)) {
     const next = prog.days.find((d) => d.weekday > wd) || prog.days[0];
     main = `<section class="card hero">
         <p class="eyebrow">Jour de repos</p>
         <h2 class="hero-title">Récupère bien</h2>
         ${next ? `<p class="muted">Prochaine séance : <b>${WEEKDAYS[next.weekday]}</b>, ${esc(next.label)}</p>` : ''}
       </section>`;
-  } else if (isCoach) {
+  } else if (isCoach && !prog) {
     // un coach qui ne s'entraîne pas : pas de grand bloc « crée ton programme »
     main = `<section class="card stack-tight">
         <h2>Ton entraînement</h2>
@@ -145,16 +165,18 @@ export function renderToday(root) {
         <a class="btn btn-ghost" href="#/program/${me}">Mon programme</a></div>
       </section>`;
   } else {
-    main = freeHeroHtml(me, doneToday.length);
+    main = freeHeroHtml(me, doneToday.length, isFreeChoice(prog));
+    // les séances du coach d'abord, la séance libre ensuite
+    if (isFreeChoice(prog)) main = preparedHtml(prog, me) + main;
   }
 
   // ---- Autres séances possibles ----
-  const others = (prog?.days || []).filter((d) => d.id !== day?.id);
+  const others = isFreeChoice(prog) ? [] : (prog?.days || []).filter((d) => d.id !== day?.id);
   const alt = active || (isCoach && !prog) ? '' : `
     <section class="stack-tight">
       <h2 class="section-title">Autre séance</h2>
       <div class="chips">
-        ${others.map((d) => `<button class="chip chip-lg" data-start="${d.id}">${esc(d.label)} ${rot ? '' : `<small>${WEEKDAYS[d.weekday].slice(0, 3)}.</small>`}</button>`).join('')}
+        ${others.map((d) => `<button class="chip chip-lg" data-start="${d.id}">${esc(d.label)} ${!hasFixedDays(prog) ? '' : `<small>${WEEKDAYS[d.weekday].slice(0, 3)}.</small>`}</button>`).join('')}
         <button class="chip chip-lg" id="free">Séance libre</button>
         <button class="chip chip-lg" id="past">📅 Séance passée</button>
       </div>
@@ -166,7 +188,7 @@ export function renderToday(root) {
   const week = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(monday); d.setDate(monday.getDate() + i);
     const ds = isoDate(d);
-    const planned = rot ? null : prog?.days.find((x) => x.weekday === i + 1);
+    const planned = !hasFixedDays(prog) ? null : prog?.days.find((x) => x.weekday === i + 1);
     const did = myW.some((w) => w.performed_on === ds && (setsOfWorkout(w.id).length || w.id === activeId));
     const cardio = myC.some((c) => c.performed_on === ds);
     return `<li class="wd ${ds === todayStr ? 'is-today' : ''} ${did ? 'did' : ''} ${cardio ? 'cardio' : ''}">

@@ -30,6 +30,7 @@ export const db = {
   friendships: [], // amis (deux athlètes qui voient leurs séances)
   friendsReady: null, // false = table des amis pas encore installée (SQL 05 pas recollé)
   v5: false, // true = script 05 collé (superset, dégressive, rotation…)
+  appVersion: 0, // numéro renvoyé par app_version() : 6 = séances préparées
 };
 TABLES.forEach((t) => { db[t] = []; });
 
@@ -47,7 +48,7 @@ let persistTimer;
 function persistCache() {
   clearTimeout(persistTimer);
   persistTimer = setTimeout(() => {
-    const snap = { lastSync: db.lastSync, profiles: db.profiles, links: db.links, friendships: db.friendships, notifications: db.notifications, v5: db.v5 };
+    const snap = { lastSync: db.lastSync, profiles: db.profiles, links: db.links, friendships: db.friendships, notifications: db.notifications, v5: db.v5, appVersion: db.appVersion };
     TABLES.forEach((t) => { snap[t] = db[t]; });
     idb.set('cache:' + db.me, snap).catch(console.warn);
   }, 300);
@@ -58,7 +59,7 @@ export async function initStore(uid) {
   db.me = uid;
   const [cache, outbox] = await Promise.all([idb.get('cache:' + uid), idb.get('outbox:' + uid)]);
   if (cache) {
-    Object.assign(db, { lastSync: cache.lastSync, profiles: cache.profiles || [], links: cache.links || [], friendships: cache.friendships || [], notifications: cache.notifications || [], v5: !!cache.v5 });
+    Object.assign(db, { lastSync: cache.lastSync, profiles: cache.profiles || [], links: cache.links || [], friendships: cache.friendships || [], notifications: cache.notifications || [], v5: !!cache.v5, appVersion: cache.appVersion || 0 });
     TABLES.forEach((t) => { db[t] = cache[t] || []; });
   }
   db.outbox = outbox || [];
@@ -274,12 +275,13 @@ export function refresh({ quick = false } = {}) {
         .then((rows) => { db[flag] = true; return rows; })
         .catch((e) => { if (isNetworkError({ status: e.status, error: e })) throw e; db[flag] = false; return []; });
       // Photos des machines : sans l'image (chargée à la demande, voir exo-img.js)
-      const [, photos, goals, messages] = await Promise.all([
+      const [ver, photos, goals, messages] = await Promise.all([
         optional(supa.rpc('app_version').then((r) => { if (r.error) throw Object.assign(r.error, { status: r.status }); return r.data; }), 'v5'),
         optional(fetchAll('machine_photos', (q) => q.in('user_id', linked), 'id,user_id,exercise_id,updated_at'), 'photosReady'),
         optional(fetchAll('goals', (q) => q.in('user_id', linked)), 'extrasReady'),
         optional(fetchAll('messages', (q) => q.or(`sender_id.eq.${db.me},recipient_id.eq.${db.me}`)), 'extrasReady'),
       ]);
+      db.appVersion = Number(ver) || 0;
       const progIds = programs.map((p) => p.id);
       const days = progIds.length ? await fetchAll('program_days', (q) => q.in('program_id', progIds)) : [];
       const dayIds = days.map((d) => d.id);
@@ -388,11 +390,14 @@ export function programOf(ownerId) {
 }
 
 export const isRotation = (prog) => prog?.program.mode === 'rotation';
+// Séances au choix : pas de jour fixe, l'athlète choisit parmi les séances préparées
+export const isFreeChoice = (prog) => prog?.program.mode === 'free';
+export const hasFixedDays = (prog) => !!prog && !isRotation(prog) && !isFreeChoice(prog);
 
 // Séance prévue à une date : le jour fixe (programme à la semaine) ou,
 // en rotation (ex. Push / Pull / Legs), celle qui suit la dernière faite.
 export function plannedDay(prog, ownerId, date = isoDate()) {
-  if (!prog?.days.length) return null;
+  if (!prog?.days.length || isFreeChoice(prog)) return null;
   if (!isRotation(prog)) return prog.days.find((d) => d.weekday === isoWeekday(parseDate(date))) || null;
   const dayOfW = (w) => prog.days.find((d) => d.id === w.program_day_id) || prog.days.find((d) => d.label === w.split_label);
   const done = workoutsOf(ownerId)

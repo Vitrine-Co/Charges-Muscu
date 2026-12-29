@@ -1,10 +1,11 @@
 // Accueil du coach : un tableau de bord par athlète (séance en cours, semaine, dernière séance, raccourcis).
-import { workoutsOf, setsOfWorkout, programOf, plannedDay, isRotation, linkedPeople, cardioOf } from '../store.js';
+import { workoutsOf, setsOfWorkout, programOf, plannedDay, hasFixedDays, linkedPeople, cardioOf } from '../store.js';
 import { t } from '../i18n.js';
 import { esc } from '../ui.js';
 import { isoDate, mondayOf, WEEKDAYS, fmtShort, fmtNum, setVolume } from '../calc.js';
 import { setSubject } from './people.js';
 import { unreadMessages } from './messages.js';
+import { openPrepare } from './program.js';
 
 const LIVE_MS = 90 * 60e3; // une série il y a moins de 1 h 30 => « en séance »
 
@@ -31,7 +32,7 @@ export function weekStripHtml(uid) {
   return Array.from({ length: 7 }, (_, i) => {
     const d = new Date(monday); d.setDate(monday.getDate() + i);
     const ds = isoDate(d);
-    const planned = isRotation(prog) ? null : prog?.days.find((x) => x.weekday === i + 1);
+    const planned = !hasFixedDays(prog) ? null : prog?.days.find((x) => x.weekday === i + 1);
     const did = ws.some((w) => w.performed_on === ds && setsOfWorkout(w.id).length);
     const cardio = cs.some((c) => c.performed_on === ds);
     return `<li class="wd ${ds === today ? 'is-today' : ''} ${did ? 'did' : ''} ${cardio ? 'cardio' : ''}">
@@ -56,7 +57,7 @@ function athleteCard(p) {
       <div class="ath-main"><h2>${esc(p.name)}</h2>
         <p class="small ${st.live ? '' : 'muted'}">${st.html}</p></div>
     </div>
-    <p class="small">Cette semaine : <b>${weekW.length}${prog ? ` / ${prog.days.length}` : ''}</b> séance${weekW.length > 1 || prog?.days.length > 1 ? "s" : ""} · ${fmtNum(ton / 1000, 1)} t${todayPlan ? ` · aujourd'hui : ${esc(todayPlan.label)}` : ''}</p>
+    <p class="small">Cette semaine : <b>${weekW.length}${hasFixedDays(prog) ? ` / ${prog.days.length}` : ''}</b> séance${weekW.length > 1 ? "s" : ""} · ${fmtNum(ton / 1000, 1)} t${todayPlan ? ` · aujourd'hui : ${esc(todayPlan.label)}` : ''}</p>
     <ol class="week-strip">${weekStripHtml(p.id)}</ol>
     <div class="ath-actions">
       ${st.wid ? `<a class="btn btn-ghost" href="#/workout/${st.wid}">${st.live ? 'Suivre la séance' : 'Dernière séance'}</a>` : ''}
@@ -65,6 +66,7 @@ function athleteCard(p) {
       <a class="btn btn-ghost" href="#/program/${p.id}">Programme</a>
       <a class="btn ${unread ? 'btn-primary' : 'btn-ghost'}" href="#/messages/${p.id}">Écrire${unread ? ` (${unread})` : ''}</a>
     </div>
+    <button class="btn btn-ghost prep-btn" data-prepare="${p.id}">＋ Préparer une séance pour ${esc(p.name)}</button>
   </section>`;
 }
 
@@ -87,4 +89,5 @@ export function bindCoachBoard(root) {
     setSubject(b.dataset.ath);
     location.hash = '#/' + b.dataset.athGo;
   }));
+  root.querySelectorAll('[data-prepare]').forEach((b) => b.addEventListener('click', () => openPrepare(b.dataset.prepare)));
 }
